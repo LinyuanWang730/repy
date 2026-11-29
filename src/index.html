@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<title>Repy · 撰写与复盘 · V2.1.3</title>
+<title>Repy · 撰写与复盘 · V2.1.4</title>
 <style>
 :root{
   /* JR0 浅蓝主题 · V2.1.0 —— 与 Repy 图标同一套蓝 */
@@ -1111,7 +1111,8 @@ textarea:disabled{
   gap:18px;
   padding:18px;
 }
-.copy-left{min-width:0}
+.copy-left{min-width:0;display:flex;flex-direction:column}
+.copy-preview{flex:1 1 auto}
 .copy-preview{
   min-height:132px;
   max-height:250px;
@@ -6313,18 +6314,629 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
 .cal-head{border-radius:var(--r) var(--r) 0 0!important}
 .day-metrics{border-radius:0!important}
 .day-photos{border-radius:0 0 var(--r) var(--r)!important}
+
+/* ---- 记录文件夹：切换记录住在哪个文件夹（设置 → 记录数据） ---- */
+.folder-modal{width:min(560px,100%)}
+.folder-pane{display:grid;gap:12px;padding:18px 20px 20px}
+.folder-lead{margin:0;color:var(--ink);font-size:12.5px;font-weight:800;line-height:1.6}
+.folder-note{margin:0;color:var(--muted);font-size:10.5px;font-weight:650;line-height:1.75}
+.folder-choices{display:grid;gap:10px}
+.folder-choice{
+  position:relative;
+  display:grid;
+  gap:5px;
+  padding:12px 38px 12px 14px;
+  text-align:left;
+  color:var(--ink);
+  background:#f7fbfe;
+  border:1px solid #d3e5f2;
+  transition:background .18s ease,border-color .18s ease,transform .12s ease,box-shadow .18s ease;
+}
+.folder-choice::after{
+  content:"›";
+  position:absolute;
+  right:14px;
+  top:50%;
+  transform:translateY(-50%);
+  color:var(--sky-deep);
+  font-size:19px;
+  font-weight:700;
+  line-height:1;
+}
+.folder-choice strong{font-size:13px;font-weight:850;letter-spacing:.02em}
+.folder-choice span{color:var(--ink2);font-size:11px;font-weight:650;line-height:1.7}
+.folder-choice:hover{background:var(--sky-soft);border-color:var(--sky-deep);box-shadow:0 6px 16px rgba(23,69,110,.09)}
+.folder-choice:active{transform:scale(.985);background:#dceffb}
+.folder-summary{
+  display:grid;
+  gap:7px;
+  padding:12px 14px;
+  background:var(--sky-soft);
+  border:1px solid var(--sky-line);
+}
+.folder-summary .fs-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11.5px}
+.folder-summary .fs-key{color:var(--muted);font-weight:700}
+.folder-summary .fs-val{color:var(--ink);font-weight:850}
+.folder-summary .fs-path{color:var(--ink2);font-weight:700;font-size:10.5px;line-height:1.6;word-break:break-all}
+.folder-cats{display:grid;gap:8px}
+.folder-cat{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:10px 12px;
+  background:#fbfdff;
+  border:1px solid #d8e6f0;
+  cursor:pointer;
+  transition:background .18s ease,border-color .18s ease;
+}
+.folder-cat input{flex:none;width:15px;height:15px;margin:2px 0 0;accent-color:var(--blue);cursor:pointer}
+.folder-cat-text{display:grid;gap:3px}
+.folder-cat-text strong{font-size:12px;font-weight:800;color:var(--ink)}
+.folder-cat-text span{font-size:10.5px;font-weight:650;color:var(--muted);line-height:1.6}
+.folder-cat:hover{border-color:var(--sky-deep)}
+.folder-cat:has(input:checked){background:var(--sky-soft);border-color:var(--sky-deep)}
+.folder-bar{height:8px;background:#e2eff8;border:1px solid var(--sky-line);overflow:hidden}
+.folder-bar span{display:block;width:0;height:100%;background:var(--sky-deep);transition:width .22s ease}
+
+/* 记录文件夹下面那行小字：什么时候写的、多少条、多大、谁写的 */
+.set-folder-meta{
+  display:block;
+  margin-top:3px;
+  color:var(--muted);
+  font-size:10.5px;
+  font-weight:650;
+  line-height:1.6;
+  word-break:break-all;
+}
+.set-folder-meta.warn{color:#c0553f}
+/* 不跳转的选项卡（照片瘦身用）：别给箭头，右边距跟着收回来 */
+.folder-choice.no-arrow{padding-right:14px}
+.folder-choice.no-arrow::after{content:none}
+/* 弹窗顶部那段引导话 */
+.form-lead{
+  margin:0 0 10px;
+  color:var(--ink);
+  font-size:12.5px;
+  font-weight:700;
+  line-height:1.75;
+}
+.form-lead b{font-weight:850}
+
+/* ============================================================
+   V2.1.4-B 首屏重排
+   ① 顶部浮层收进侧栏，主内容拿到完整的顶边
+   ② 机器人卡 355px → 今日条（机器人缩到 96px，台词收进可展开的说明面板）
+   ③ 卡片层级：深蓝只留「保存」，其余降成浅蓝条
+   ④ 动作池降级为第一步的附属抽屉
+   ============================================================ */
+
+/* ---- ① 主内容顶部：不再给悬浮栏留 56px ---- */
+#generatorPage{padding-top:18px!important}
+
+.sidebar .float-tools{
+  position:static!important;
+  left:auto!important;right:auto!important;top:auto!important;
+  z-index:auto!important;
+  width:100%;
+  min-height:0;
+  margin:0 0 9px!important;
+  padding:0!important;
+  gap:6px;
+  justify-content:space-between;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  backdrop-filter:none!important;
+}
+body.rb-closed .float-tools{right:auto!important}
+.sidebar .float-tools .cal-toggle,
+.sidebar .float-tools .version-chip{
+  min-height:26px;
+  padding:3px 9px 2px!important;
+  color:var(--ink2)!important;
+  background:#fff!important;
+  border:1px solid var(--sky-line)!important;
+  font-size:10px!important;
+  letter-spacing:.06em;
+}
+.sidebar .float-tools .cal-toggle{margin-left:0!important;flex:1 1 auto;justify-content:center!important}
+.sidebar .float-tools .version-chip{flex:none}
+body.rb-closed .sidebar .float-tools .cal-toggle{color:var(--ink2)!important;background:#fff!important}
+body:not(.rb-closed) .sidebar .float-tools .cal-toggle{
+  color:var(--navy)!important;
+  background:var(--sky-soft)!important;
+  border-color:var(--sky-deep)!important;
+}
+
+/* ---- ② 今日条 ---- */
+.repy-hero{
+  grid-template-columns:96px minmax(0,1fr) auto!important;
+  align-items:center!important;
+  gap:18px!important;
+  margin-top:0!important;
+  padding:11px 18px!important;
+  background:linear-gradient(100deg,#e9f6fd 0%,#ffffff 58%,#eaf6fd 100%)!important;
+  border-bottom:4px solid var(--sky)!important;
+}
+.repy-bot{
+  width:96px!important;
+  max-width:96px!important;
+  margin:0!important;
+  filter:drop-shadow(0 8px 12px rgba(23,69,110,.14))!important;
+}
+.today-main{min-width:0}
+.today-top{display:flex;align-items:baseline;gap:8px}
+.today-day{
+  color:var(--navy);
+  font-size:12px;
+  font-weight:900;
+  letter-spacing:.1em;
+}
+.today-title{
+  margin:3px 0 0;
+  color:var(--ink);
+  font-size:20px;
+  font-weight:900;
+  line-height:1.3;
+  letter-spacing:.01em;
+}
+.today-sub{
+  margin:4px 0 0;
+  color:var(--muted);
+  font-size:11px;
+  font-weight:650;
+  line-height:1.5;
+}
+.today-sub b{color:var(--ink2);font-weight:850}
+.today-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:128px}
+.today-start{
+  min-height:38px;
+  padding:0 15px;
+  color:#fff;
+  background:var(--navy);
+  border:1px solid var(--navy);
+  font-size:12.5px;
+  font-weight:900;
+  letter-spacing:.03em;
+  white-space:nowrap;
+}
+.today-start:hover{background:var(--blue);border-color:var(--blue)}
+.today-start:active{background:#164c86;border-color:#164c86}
+.today-start[disabled]{color:var(--muted);background:#eef6fb;border-color:var(--sky-line);cursor:default}
+.today-help{
+  min-height:24px;
+  padding:0 9px;
+  color:var(--muted);
+  background:transparent;
+  border:1px solid transparent;
+  font-size:10.5px;
+  font-weight:800;
+}
+.today-help:hover,
+.today-help[aria-expanded="true"]{color:var(--navy);background:#fff;border-color:var(--sky-line)}
+
+/* 说明面板：占满整行，气泡尾巴仍对着机器人 */
+.repy-hero .repy-talk{grid-column:1/-1;padding:14px 0 2px 114px}
+.repy-hero .repy-talk[hidden]{display:none!important}
+.repy-hero .bubble-head{margin-bottom:8px}
+.repy-hero .bubble-tabs{margin-left:0}
+/* 展开后是一整块说明面板，不是一句话，尾巴留着会指向空气 */
+.repy-hero .repy-talk .repy-bubble::before,
+.repy-hero .repy-talk .repy-bubble::after{display:none}
+
+/* 编排区空的时候别撑成一整块空地 */
+.builder-empty{padding:28px 22px!important}
+.builder-empty strong{font-size:13.5px!important;margin-bottom:5px!important}
+
+/* 清空是破坏性操作，不该跟主按钮抢深蓝 */
+.builder-head-actions #clearAll{
+  color:#a8382f!important;
+  background:#fff!important;
+  border-color:#e8c6c2!important;
+}
+.builder-head-actions #clearAll:hover{background:#fdf2f1!important;border-color:#d99c96!important}
+
+/* 保存卡：整块深蓝换成白卡 + 一条深蓝顶边，深蓝只留在「保存」那颗按钮上 */
+.copy-panel{
+  background:var(--card)!important;
+  border:1px solid var(--rule)!important;
+  border-top:5px solid var(--navy)!important;
+  border-bottom:1px solid var(--rule)!important;
+}
+.copy-panel-head{border-bottom:1px solid var(--rule)!important}
+.copy-panel-head h2{color:var(--ink)!important}
+.copy-panel-head p{color:var(--muted)!important}
+.copy-sec{color:#fff!important;background:var(--navy)!important}
+.copy-preview{
+  color:var(--ink2)!important;
+  background:var(--card2)!important;
+  border:1px solid var(--rule)!important;
+  min-height:104px!important;
+}
+.copy-right{
+  background:var(--sky-soft)!important;
+  border:1px solid var(--sky-line)!important;
+  border-top:1px solid var(--sky-line)!important;
+}
+.copy-note strong{color:var(--ink)}
+.save-btn{
+  color:#fff!important;
+  background:var(--navy)!important;
+  border-color:var(--navy)!important;
+}
+.save-btn:hover{color:#fff!important;background:var(--blue)!important;border-color:var(--blue)!important}
+.copy-btn{
+  color:var(--navy)!important;
+  background:#fff!important;
+  border:1px solid var(--sky-deep)!important;
+}
+.copy-btn:hover{color:var(--navy)!important;background:var(--sky-soft)!important}
+
+/* ---- 窄窗口（≤1080）：侧栏横排，工具跟导航同一行，不占整宽 ---- */
+@media (max-width:1080px){
+  .sidebar{
+    gap:8px;
+    padding:8px 12px;
+    align-items:center;
+  }
+  .side-brand{padding:0 10px 0 0!important}
+  .side-logo{font-size:28px!important}
+  .side-nav{gap:6px!important;margin-top:0!important}
+  .side-nav-btn{
+    width:auto!important;
+    flex:none;
+    min-height:36px!important;
+    padding:7px 12px!important;
+    font-size:15px!important;
+    border-left-width:1px!important;
+  }
+  .sidebar .float-tools{
+    order:1;
+    width:auto!important;
+    flex:none;
+    margin:0 0 0 auto!important;
+  }
+  .sidebar .float-tools .cal-toggle{flex:none;min-height:30px!important;padding:3px 9px!important}
+  .sidebar .float-tools .version-chip{min-height:30px!important}
+  .side-site{
+    order:2;
+    width:auto!important;
+    flex:none;
+    min-height:32px!important;
+    margin:0!important;
+    padding:0 11px!important;
+  }
+  .side-gear{
+    order:3;
+    width:auto!important;
+    flex:none;
+    min-height:32px!important;
+    margin:0!important;
+    padding:0 11px!important;
+  }
+  .side-site span,.side-gear span{font-size:11px}
+  .side-site svg,.side-gear svg{width:13px;height:13px}
+  #generatorPage{padding-top:12px!important}
+  .repy-hero{
+    grid-template-columns:84px minmax(0,1fr) auto!important;
+    gap:14px!important;
+    padding:10px 14px!important;
+  }
+  .repy-bot{width:84px!important;max-width:84px!important}
+  .today-title{font-size:18px!important}
+  .repy-hero .repy-talk{padding-left:98px}
+}
+
+/* ---- ③ 卡片层级 ---- */
+.pools{margin-top:14px!important;gap:10px!important}
+.panel{border-top-width:4px!important}
+.panel-head{padding:14px 16px 12px!important}
+
+/* 这一步的说明条：从整宽深蓝降成浅蓝细条；四边一样细，不再在左边挂一条色块 */
+.plan-banner{
+  margin:12px 14px 10px!important;
+  padding:10px 12px!important;
+  background:var(--sky-soft)!important;
+  border:1px solid var(--sky-line)!important;
+  border-left-width:1px!important;
+}
+.plan-time{color:var(--navy)!important;font-size:16px!important}
+.plan-name{color:var(--ink)!important;font-size:12.5px!important}
+.plan-note{color:var(--muted)!important;font-size:10px!important}
+
+/* 侧栏导航：按 V2.1.3 原样（浅红 / 浅黄 / 浅绿三块底 + 本色字），
+   这里不再覆盖任何尺寸与底色 —— 别再改成白底或统一浅蓝 */
+
+/* 空状态：整块可点，一句话不说两遍 */
+.empty-day{
+  grid-column:1/-1;
+  display:grid;
+  gap:3px;
+  justify-items:center;
+  width:100%;
+  padding:24px 16px;
+  color:var(--muted);
+  background:#fbfdff;
+  border:1px dashed var(--sky-line);
+  font-size:11px;
+  font-weight:650;
+  line-height:1.7;
+  text-align:center;
+}
+.empty-day:hover{background:var(--sky-soft);border-color:var(--sky-deep)}
+.empty-day b{color:var(--navy);font-size:11.5px;font-weight:850}
+
+/* ============================================================
+   V2.1.4 收尾（源子批注）：继续做减法
+   ① 卡片、标签、任何圆角矩形都不许再贴一道彩色边
+   ② 左侧三标签：红黄绿（撰写红 / 复盘黄 / 趋势绿）
+   ③ 版本号搬到 Repy 上方，左对齐
+   ④ 全部动作池并进第一步卡片，展开方式照 RepyNeo
+   ============================================================ */
+
+/* ---- ① 圆角矩形边缘的色块全去掉：hero 底边、卡片顶边、复制卡顶边、说明条左边 ---- */
+.repy-hero{border-bottom:0!important}
+.panel{border-top:1px solid var(--rule)!important}
+.plan-banner{border-left-width:1px!important}
+#copyPanel{border-top:1px solid var(--rule)!important}
+
+/* ---- ⑤ 日历按钮：搬到「软件网站」下面，与它和「设置」同一规格 ---- */
+.side-cal{margin-top:8px!important}
+.side-gear{margin-top:8px!important}
+
+/* ---- ② 侧栏三个标签：按 V2.1.3 原样（浅红 / 浅黄 / 浅绿三块底 + 本色字） ---- */
+
+/* ---- ③ 版本号：Repy 字标上方一行，靠左 ---- */
+.side-brand .version-chip{
+  display:block;
+  width:max-content;
+  min-height:22px;
+  margin:0 0 9px!important;
+  padding:0 8px!important;
+  color:var(--ink2)!important;
+  background:#fff!important;
+  border:1px solid var(--sky-line)!important;
+  font-size:10px!important;
+  line-height:20px;
+  text-align:center;
+  letter-spacing:.06em!important;
+}
+.side-brand .version-chip:hover{
+  color:#fff!important;
+  background:var(--navy)!important;
+  border-color:var(--navy)!important;
+}
+
+/* ---- ④ 动作池：第一步卡片底部的抽屉，收起只占一行 ---- */
+#planPanel{padding-bottom:0!important}
+#poolPanel{
+  display:block!important;
+  margin:0!important;
+  padding:0!important;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+#poolPanel .pool-open{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:100%;
+  min-height:46px;
+  margin:0;
+  padding:0 16px;
+  color:var(--navy);
+  background:var(--sky-soft);
+  border:0;
+  border-top:1px solid var(--sky-line);
+  border-radius:0 0 var(--r) var(--r)!important;
+  font-size:12px;
+  font-weight:850;
+  letter-spacing:.02em;
+  cursor:pointer;
+  transition:background-color .14s ease,color .14s ease;
+}
+#poolPanel .pool-open:hover{color:var(--navy);background:#d8eefc}
+#poolPanel .pool-open:active{background:#c6e6f9}
+#poolPanel .pool-open .pt-cue{color:var(--ink2);font-size:10px;font-weight:750;letter-spacing:0}
+#poolPanel .pool-open .pt-chev{width:15px;height:15px;flex:none;color:var(--sky-deep);transition:transform .2s ease}
+#poolPanel .pool-open.is-open .pt-chev{transform:rotate(180deg)}
+#poolPanel .pool-drawer{
+  padding:0 0 14px;
+  border:0;
+  border-radius:0!important;
+}
+#poolPanel .pool-tools{padding:12px 14px 8px}
+#poolPanel .pool-status{padding-left:14px;padding-right:14px}
+#poolPanel .category-line{padding-left:14px;padding-right:14px}
+#poolPanel .all-list{
+  max-height:420px;
+  padding:0 14px 10px;
+}
+#poolPanel .pool-actions{
+  display:flex;
+  justify-content:flex-end;
+  gap:8px;
+  padding:6px 14px 0;
+}
+#poolPanel .pool-actions .add-action-btn{
+  min-height:30px!important;
+  padding:0 13px!important;
+  font-size:11px!important;
+}
+
+/* 窄窗侧栏横过来以后，版本号会把顶部这一条顶高两行，收掉；
+   要看版本就进设置页，那里一直写着「当前 V…」 */
+@media (max-width:1080px){
+  .side-brand .version-chip{display:none!important}
+}
+
+/* ============================================================
+   V2.1.4 第五遍（源子批注 2026-11-29）
+   ① 星期标签：这天练得最多的部位是什么，标签就是什么颜色
+   ② 品牌两套样式：Windows（Repy + 竖排三盏灯）/ Mac（四个字母自己当灯）
+   ============================================================ */
+
+/* ---- ① 星期标签用部位索引色，空安排仍走中性 ---- */
+.day-tab.has-plan{
+  color:var(--tab-color,var(--green))!important;
+  background:color-mix(in srgb,var(--tab-color,var(--green)) 15%,transparent)!important;
+}
+/* 选中那块交给滑块（滑块也染成同色系），字保持部位色 */
+.day-tab.active.has-plan,
+.day-tab.active.has-plan:hover{
+  color:var(--tab-color,var(--green))!important;
+  background:transparent!important;
+}
+
+/* ---- ② 品牌样式 ---- */
+/* 字标拆成四个字母后，会撞上侧栏那条老规则 .side-brand span（白色 55%、9.5px、block），
+   这里逐项抢回来：字还是 42px 深灰、挨着排、不吃块级外边距 */
+.side-brand .side-word .lg{
+  display:inline-block;
+  margin:0;
+  color:inherit;
+  /* 那条通用字体栈把 .side-brand span 钉成 11px!important，这里必须同样 !important */
+  font-size:inherit!important;
+  font-weight:inherit;
+  line-height:inherit;
+  letter-spacing:inherit;
+  font-style:normal;
+  transition:color .18s ease,text-shadow .18s ease,opacity .18s ease;
+}
+/* 四个字母各自的灯色：红 / 黄 / 绿 / 蓝。黄灯做 42px 大字时原色太淡，压深一档才看得清 */
+.side-word .lg[data-letter="R"]{--lg:#df5b4a;--lg-rgb:223,91,74}
+.side-word .lg[data-letter="e"]{--lg:#c8901a;--lg-rgb:200,144,26}
+.side-word .lg[data-letter="p"]{--lg:#37a06b;--lg-rgb:55,160,107}
+.side-word .lg[data-letter="y"]{--lg:#2b8fd6;--lg-rgb:43,143,214}
+
+/* Mac：交通灯让位，字距略收，四个字母连起来仍读作 Repy */
+body.brand-mac .side-brand .side-lamps{display:none!important}
+body.brand-mac .side-logo{letter-spacing:-.02em!important}
+body.brand-mac .side-logo .side-word{
+  animation:none!important;
+  color:inherit!important;
+  text-shadow:none!important;
+  filter:none!important;
+}
+
+/* 当前页那一颗：本色 + 2 秒呼吸 —— 跟 Windows 版那盏灯同一频率、同一光晕工艺 */
+body.brand-mac[data-active-page="generator"] .side-word .lg[data-letter="R"],
+body.brand-mac[data-active-page="overview"] .side-word .lg[data-letter="e"],
+body.brand-mac[data-active-page="trend"] .side-word .lg[data-letter="p"],
+body.brand-mac[data-active-page="settings"] .side-word .lg[data-letter="y"]{
+  color:var(--lg);
+  animation:brandLetterBreath 2s ease-in-out infinite;
+}
+@keyframes brandLetterBreath{
+  0%,100%{
+    opacity:.62;
+    filter:brightness(.94);
+    text-shadow:none;
+  }
+  50%{
+    opacity:1;
+    filter:brightness(1.08);
+    text-shadow:0 0 2px rgba(var(--lg-rgb),.9),0 0 12px rgba(var(--lg-rgb),.55),0 0 22px rgba(var(--lg-rgb),.3);
+  }
+}
+
+/* 弹窗：从 R 到 y 依次闪，1.2 秒一轮，四颗各占 1/4（跟 Windows 版三盏灯跑圈同一周期） */
+body.brand-mac.is-lamp-party .side-word .lg{
+  animation:brandLetterStep 1.2s linear infinite!important;
+  animation-delay:0s!important;
+  opacity:1;
+}
+body.brand-mac.is-lamp-party .lg[data-letter="R"]{animation-delay:0s!important}
+body.brand-mac.is-lamp-party .lg[data-letter="e"]{animation-delay:.3s!important}
+body.brand-mac.is-lamp-party .lg[data-letter="p"]{animation-delay:.6s!important}
+body.brand-mac.is-lamp-party .lg[data-letter="y"]{animation-delay:.9s!important}
+@keyframes brandLetterStep{
+  0%,24.9%{
+    color:var(--lg);
+    opacity:1;
+    text-shadow:0 0 2px rgba(var(--lg-rgb),.95),0 0 12px rgba(var(--lg-rgb),.6);
+  }
+  25%,100%{
+    color:#3d4650;
+    opacity:.38;
+    text-shadow:none;
+  }
+}
+
+/* 保存 / 复制 / 请作者喝咖啡：四个字母同时闪 —— 1 秒一轮（保存，4 秒自停）与 1.2 秒一轮（咖啡） */
+body.brand-mac.is-lamp-all .side-word .lg,
+body.brand-mac.is-word-party .side-word .lg{
+  animation:brandLetterAll 1s linear infinite!important;
+  animation-delay:0s!important;
+  opacity:1;
+}
+body.brand-mac.is-word-party .side-word .lg{animation-duration:1.2s!important}
+@keyframes brandLetterAll{
+  0%,50%{
+    color:var(--lg);
+    opacity:1;
+    text-shadow:0 0 2px rgba(var(--lg-rgb),.95),0 0 12px rgba(var(--lg-rgb),.55);
+  }
+  50.01%,100%{
+    color:#3d4650;
+    opacity:.3;
+    text-shadow:none;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  body.brand-mac .side-word .lg{animation:none!important}
+  body.brand-mac[data-active-page="generator"] .side-word .lg[data-letter="R"],
+  body.brand-mac[data-active-page="overview"] .side-word .lg[data-letter="e"],
+  body.brand-mac[data-active-page="trend"] .side-word .lg[data-letter="p"],
+  body.brand-mac[data-active-page="settings"] .side-word .lg[data-letter="y"]{
+    opacity:1;
+    text-shadow:0 0 2px rgba(var(--lg-rgb),.9),0 0 12px rgba(var(--lg-rgb),.55);
+  }
+}
+
+/* 设置页那两颗二选一 */
+.brand-seg{
+  display:inline-flex;
+  gap:4px;
+  padding:3px;
+  background:var(--sky-soft);
+  border:1px solid var(--sky-line);
+  border-radius:999px!important;
+}
+.brand-opt{
+  min-height:26px;
+  padding:0 12px;
+  color:var(--muted);
+  background:transparent;
+  border:0;
+  border-radius:999px!important;
+  font-size:11px;
+  font-weight:750;
+  letter-spacing:.02em;
+}
+.brand-opt:hover{color:var(--navy)}
+.brand-opt.is-on{
+  color:var(--navy);
+  background:#fff;
+  box-shadow:0 1px 4px rgba(23,69,110,.14);
+}
+
+/* ---- 分割线画直：plus 步的小记行、保存卡标题下那条横线，别让全局圆角把线拐弯 ---- */
+.plus-note{border-radius:0!important}
+.copy-panel-head{border-radius:var(--r) var(--r) 0 0!important}
+
+/* ---- 说明气泡（仅需三步）两侧留空：左边给机器人让位，右边也留对称空白，别顶到容器右缘 ---- */
+.repy-hero .repy-talk{padding-right:96px!important}
 </style>
 </head>
 <body data-active-page="generator">
-<div class="float-tools" id="floatTools">
-  <button class="version-chip" type="button" id="versionChip" title="查看更新日志">V2.1.3</button>
-  <button class="cal-toggle" type="button" id="calToggle" aria-expanded="true" aria-controls="rightBar"><span aria-hidden="true">▦</span> 日历</button>
-</div>
-
 <div class="body-row">
   <aside class="sidebar" aria-label="主导航">
     <div class="side-brand">
-      <div class="side-logo"><b class="side-word">Repy</b><span class="side-lamps" id="sideLamps" aria-hidden="true"><i class="side-lamp is-red"></i><i class="side-lamp is-amber"></i><i class="side-lamp is-green"></i></span></div>
+      <button class="version-chip" type="button" id="versionChip" title="查看更新日志">V2.1.4</button>
+      <div class="side-logo"><b class="side-word" id="sideWord"><span class="lg" data-letter="R">R</span><span class="lg" data-letter="e">e</span><span class="lg" data-letter="p">p</span><span class="lg" data-letter="y">y</span></b><span class="side-lamps" id="sideLamps" aria-hidden="true"><i class="side-lamp is-red"></i><i class="side-lamp is-amber"></i><i class="side-lamp is-green"></i></span></div>
     </div>
 
     <nav class="side-nav">
@@ -6351,6 +6963,14 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       <span>软件网站</span>
     </button>
 
+    <button class="side-site side-cal" type="button" id="calToggle" aria-expanded="true" aria-controls="rightBar" aria-label="打开或关闭日历">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.6" y="5.4" width="16.8" height="15" rx="2.6"></rect>
+        <path d="M8.2 3.4v3.8M15.8 3.4v3.8M3.6 10.2h16.8"></path>
+      </svg>
+      <span>日历</span>
+    </button>
+
     <button class="side-gear" type="button" data-page="settings" aria-label="打开设置">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3.1"></circle>
@@ -6362,13 +6982,24 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
 
   <div class="shell" id="shell">
     <main class="wrap" id="generatorPage">
-    <header class="repy-hero">
+    <header class="repy-hero" id="repyHero">
     <img class="repy-bot" src="assets/repy-robot.png" alt="Repy 小机器人">
-    <div class="repy-talk">
+    <div class="today-main">
+      <div class="today-top">
+        <span class="today-day" id="todayDay">周六</span>
+      </div>
+      <h2 class="today-title" id="todayPlan">今天还没有安排</h2>
+      <p class="today-sub" id="todaySub">从下面的动作池挑几个，或者先编辑一周安排</p>
+    </div>
+    <div class="today-actions">
+      <button class="today-start" type="button" id="todayStart">打开日历</button>
+      <button class="today-help" type="button" id="todayHelp" aria-expanded="false" aria-controls="repyTalk">打开气泡</button>
+    </div>
+    <div class="repy-talk" id="repyTalk" hidden>
       <div class="bubble-head">
         <div class="bubble-tabs">
           <button class="bubble-tab" type="button" data-bubble="1">怎么用</button>
-          <button class="bubble-tab" type="button" data-bubble="2">V2.1.3 新东西</button>
+          <button class="bubble-tab" type="button" data-bubble="2">V2.1.4 新东西</button>
           <button class="bubble-tab" type="button" data-bubble="3">RepyNeo？</button>
         </div>
       </div>
@@ -6389,11 +7020,11 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
               </ol>
             </div>
             <div class="bubble-pane" data-pane="2" hidden>
-              <p class="bubble-hi">V2.1.3 把日子存成照片</p>
+              <p class="bubble-hi">V2.1.4 换了张脸</p>
               <ul class="bubble-news">
-                <li>复盘里每天能放三张身材照；攒够了去趋势点「身材变化」，两天并排看，或者让它自己放一遍。</li>
-                <li>导出的 zip 里照片和记录一起走，导回来不掉一张。RepyNeo 不认照片，忽略就好。</li>
-                <li>训练天数改叫训练次数：按次算，每保存一次 +1。</li>
+                <li>图标全套重画：头顶那条三色灯带，跟左边栏那三盏是同一套颜色。</li>
+                <li>桌面、安装包、浏览器标签、微信小程序里的我，都是这一版。</li>
+                <li>任务栏那么小的地方用脑袋特写，不再是糊成一团的白点。</li>
               </ul>
               <button class="bubble-more" type="button" id="bubbleRelease">看完整更新日志</button>
             </div>
@@ -6447,7 +7078,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
         </div>
       </div>
       <div class="day-tabs-wrap"><span class="day-thumb" id="dayThumb" aria-hidden="true"></span><div class="day-tabs" id="dayTabs" aria-label="选择星期"></div></div>
-      <div class="plan-banner">
+      <div class="plan-banner" id="planBanner">
         <div class="plan-time" id="planTime">—</div>
         <div>
           <div class="plan-name" id="planName">—</div>
@@ -6455,55 +7086,46 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
         </div>
       </div>
       <div class="action-list" id="dailyList"></div>
-    </section>
 
-    <section class="panel group-胸" id="poolPanel" aria-labelledby="allTitle">
-      <div class="panel-head pool-head">
-        <div class="panel-title">
-          <span class="sec-num">01</span>
-          <div>
-            <h2 id="allTitle">全部动作池</h2>
-            <p class="panel-sub">默认收起；展开后可以搜索、按部位筛选、换排序</p>
-          </div>
-        </div>
-        <div class="drawer-head-meta">
-          <button class="add-action-btn is-ghost" type="button" id="manageActionBtn">编辑动作</button>
-          <button class="add-action-btn" type="button" id="addActionBtn"><span class="plus" aria-hidden="true">＋</span>添加动作</button>
-          <span class="count-chip" id="allCount">全 0 个</span>
-        </div>
-      </div>
-      <details class="drawer pool-drawer" id="poolDrawer">
-        <summary class="sr-only">展开或收起全部动作池</summary>
-        <div class="pool-tools">
-          <label class="search-box">
-            <span class="sr-only">搜索动作</span>
-            <input id="actionSearch" type="search" autocomplete="off" placeholder="搜索动作名或又称">
-            <button class="search-clear" type="button" id="searchClear" aria-label="清空搜索" hidden>×</button>
-          </label>
-          <div class="select-field">
-            <button class="select-trigger" type="button" id="sortTrigger" aria-haspopup="listbox" aria-expanded="false">
-              <span id="sortLabel">按部位</span>
-              <span class="select-arrow" aria-hidden="true">▾</span>
-            </button>
-            <div class="select-menu" id="sortMenu" role="listbox" aria-label="动作排序" hidden>
-              <button class="select-option is-picked" type="button" role="option" data-value="part" aria-selected="true">按部位</button>
-              <button class="select-option" type="button" role="option" data-value="name" aria-selected="false">按名称</button>
-              <button class="select-option" type="button" role="option" data-value="latest" aria-selected="false">常练优先</button>
+      <div class="pool-foot" id="poolPanel">
+        <button class="pool-open" type="button" id="poolToggle" aria-controls="poolDrawer" aria-expanded="false">
+          <span class="pt-label">展开动作池</span>
+          <span class="pt-cue" id="poolToggleCue">全 0 个动作</span>
+          <svg class="pt-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+        <details class="drawer pool-drawer" id="poolDrawer">
+          <summary class="sr-only">展开或收起全部动作池</summary>
+          <div class="pool-tools">
+            <label class="search-box">
+              <span class="sr-only">搜索动作</span>
+              <input id="actionSearch" type="search" autocomplete="off" placeholder="搜索动作名或又称">
+              <button class="search-clear" type="button" id="searchClear" aria-label="清空搜索" hidden>×</button>
+            </label>
+            <div class="select-field">
+              <button class="select-trigger" type="button" id="sortTrigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="sortLabel">按部位</span>
+                <span class="select-arrow" aria-hidden="true">▾</span>
+              </button>
+              <div class="select-menu" id="sortMenu" role="listbox" aria-label="动作排序" hidden>
+                <button class="select-option is-picked" type="button" role="option" data-value="part" aria-selected="true">按部位</button>
+                <button class="select-option" type="button" role="option" data-value="name" aria-selected="false">按名称</button>
+                <button class="select-option" type="button" role="option" data-value="latest" aria-selected="false">常练优先</button>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="pool-status">
-          <span id="poolStatus">可搜：动作名、又称</span>
-          <button class="pool-reset" type="button" id="poolReset" hidden>重置筛选</button>
-        </div>
-        <div class="category-line" id="categoryLine" aria-label="按训练部位筛选"></div>
-        <div class="all-list" id="allList"></div>
-      </details>
-      <button class="pool-toggle" type="button" id="poolToggle" aria-controls="poolDrawer" aria-expanded="false">
-        <span class="pt-label">展开全部动作池</span>
-        <span class="pt-cue" id="poolToggleCue">全 0 个动作</span>
-        <span class="pt-chev" aria-hidden="true">▾</span>
-      </button>
+          <div class="pool-status">
+            <span id="poolStatus">可搜：动作名、又称</span>
+            <button class="pool-reset" type="button" id="poolReset" hidden>重置筛选</button>
+          </div>
+          <div class="category-line" id="categoryLine" aria-label="按训练部位筛选"></div>
+          <div class="all-list" id="allList"></div>
+          <div class="pool-actions">
+            <button class="add-action-btn is-ghost" type="button" id="manageActionBtn">编辑动作</button>
+            <button class="add-action-btn" type="button" id="addActionBtn"><span class="plus" aria-hidden="true">＋</span>添加动作</button>
+          </div>
+          <span class="sr-only" id="allCount">全 0 个</span>
+        </details>
+      </div>
     </section>
   </div>
 
@@ -6699,7 +7321,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
         </span>
         <div class="coffee-text">
           <h3>请作者喝一杯咖啡</h3>
-          <p>这个生成器是我自己每天在用、也自己一行行改出来的。要是它帮你省下去记训练的那几分钟，可以扫个码请我喝杯咖啡。</p>
+          <p>该程序由我设计开发，我自己也在用。喜欢的话，可以请作者喝咖啡哦。</p>
         </div>
         <button class="coffee-btn" type="button" id="coffeeBtn">请喝一杯</button>
       </div>
@@ -6893,6 +7515,18 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
           </label>
         </div>
       </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <strong>品牌样式</strong>
+          <span>Windows：Repy 旁边竖着红黄绿三盏交通灯。Mac：去掉交通灯，R / e / p / y 四个字母自己当灯，点哪个页面哪个字母亮。</span>
+        </div>
+        <div class="set-row-ctl">
+          <div class="brand-seg" id="setBrandSeg" role="group" aria-label="品牌样式">
+            <button class="brand-opt" type="button" data-brand="windows">Windows</button>
+            <button class="brand-opt" type="button" data-brand="mac">Mac</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="set-card">
@@ -6902,11 +7536,40 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       </div>
       <div class="set-row">
         <div class="set-row-text">
+          <strong>记录文件夹</strong>
+          <span class="set-path" id="setFolderPath">本机应用数据目录（还没设文件夹）</span>
+          <span class="set-folder-meta" id="setFolderMeta" hidden></span>
+        </div>
+        <div class="set-row-ctl">
+          <button class="set-btn" type="button" id="setFolderSwitch">切换</button>
+          <button class="set-btn" type="button" id="setFolderOpen">打开</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <strong>把记录放进一个文件夹</strong>
+          <span>切换以后，记录、自建动作、一周安排、设置和身材照都住在那个文件夹里，放网盘或 U 盘，换电脑接着用。动手之前先备份一份。</span>
+        </div>
+        <div class="set-row-ctl">
+          <button class="set-btn" type="button" id="setFolderUndo" hidden>撤销上次切换</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
           <strong>导出全部记录</strong>
           <span id="setRecCount">0 天 · 0 条记录</span>
         </div>
         <div class="set-row-ctl">
           <button class="set-btn" type="button" id="setExport">导出</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <strong>身材照瘦身</strong>
+          <span id="setPhotoSize">0 张 · 0 MB</span>
+        </div>
+        <div class="set-row-ctl">
+          <button class="set-btn" type="button" id="setPhotoSlim">压小</button>
         </div>
       </div>
       <div class="set-row">
@@ -7372,7 +8035,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
 <div class="drop-veil" id="dropVeil" hidden>
   <div class="drop-veil-card">
     <b>松手就导入</b>
-    <span>RepyNeo 的 .json 文件丢进来</span>
+    <span>RepyNeo 或者其他 Repy 的 .json 文件丢进来</span>
   </div>
 </div>
 
@@ -7416,6 +8079,124 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     <div class="save-actions">
       <button class="save-btn" type="button" id="dupKeep">保留我这边的</button>
       <button class="save-btn" type="button" id="dupOver">用文件里的覆盖</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="folderModal" hidden>
+  <div class="modal folder-modal" role="dialog" aria-modal="true" aria-labelledby="folderTitle">
+    <div class="modal-head">
+      <div>
+        <p class="modal-kicker" id="folderKicker">记录文件夹 · 搬家</p>
+        <h2 id="folderTitle">切换记录文件夹</h2>
+      </div>
+      <button class="modal-close" type="button" id="folderClose" aria-label="关闭切换">×</button>
+    </div>
+
+    <div class="folder-pane" id="folderPaneChoice">
+      <p class="folder-lead">以前的记录怎么处理？</p>
+      <div class="folder-choices">
+        <button class="folder-choice" type="button" id="folderKeep">
+          <strong>保留</strong>
+          <span>本机这份先留着。选完文件夹读完里面的东西，再问你：并进来，还是用文件夹里的覆盖。</span>
+        </button>
+        <button class="folder-choice" type="button" id="folderDrop">
+          <strong>删去</strong>
+          <span>本机这份清掉，只认新文件夹里的。选完文件夹直接导入，不再多问。</span>
+        </button>
+      </div>
+      <p class="folder-note">两种都先把现在这份备份到应用数据目录的 backups 里，出错能捞回来。</p>
+    </div>
+
+    <div class="folder-pane" id="folderPaneSummary" hidden>
+      <div class="folder-summary" id="folderSummary"></div>
+      <div class="folder-choices" id="folderSummaryActions"></div>
+      <p class="folder-note" id="folderSummaryNote"></p>
+    </div>
+
+    <div class="folder-pane" id="folderPanePick" hidden>
+      <p class="folder-lead">覆盖哪些？没勾的原样留着。</p>
+      <div class="folder-cats" id="folderCats"></div>
+      <p class="folder-note">勾上的整块换成文件夹里的，本机原来那份不再保留。</p>
+      <div class="form-foot">
+        <button class="ghost-btn" type="button" id="folderPickBack">返回</button>
+        <button class="save-btn" type="button" id="folderPickGo">开始覆盖</button>
+      </div>
+    </div>
+
+    <div class="folder-pane" id="folderPaneBusy" hidden>
+      <p class="folder-lead" id="folderBusyText">正在搬…</p>
+      <div class="folder-bar" aria-hidden="true"><span id="folderBarFill"></span></div>
+      <p class="folder-note">搬完会自动重启界面，回到「撰写」。</p>
+    </div>
+
+    <div class="folder-pane" id="folderPaneMissing" hidden>
+      <p class="folder-lead" id="folderMissingText"></p>
+      <div class="folder-choices">
+        <button class="folder-choice" type="button" id="folderMissingPick">
+          <strong>重新选一个文件夹</strong>
+          <span>文件夹被挪走或改名了的话，指到新位置就行。</span>
+        </button>
+        <button class="folder-choice" type="button" id="folderMissingDetach">
+          <strong>切回本机记录</strong>
+          <span>先不管那个文件夹，用本机这份继续记。下次还可以再切回去。</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 双机共用同一个文件夹：另一台写过，问要不要并进来 -->
+<div class="modal-mask" id="folderConflictModal" hidden>
+  <div class="modal form-modal" role="dialog" aria-modal="true" aria-labelledby="folderConflictTitle">
+    <div class="modal-head">
+      <div>
+        <p class="modal-kicker">记录文件夹 · 有人动过</p>
+        <h2 id="folderConflictTitle">另一台电脑写过这个文件夹</h2>
+      </div>
+      <button class="modal-close" type="button" id="folderConflictClose" aria-label="关闭提示">×</button>
+    </div>
+    <div class="form-body">
+      <p class="form-lead" id="folderConflictText">—</p>
+      <p class="form-hint">它那份我已经原样另存了一份在备份里，无论你选哪个都不会丢。把两份并起来是「两边都留」，同一条记录只算一次。</p>
+    </div>
+    <div class="form-foot">
+      <button class="ghost-btn" type="button" id="folderConflictLater">先这样</button>
+      <button class="save-btn" type="button" id="folderConflictMerge">并进来</button>
+    </div>
+  </div>
+</div>
+
+<!-- 身材照瘦身：把原图整批压小，省地方 -->
+<div class="modal-mask" id="photoSlimModal" hidden>
+  <div class="modal form-modal" role="dialog" aria-modal="true" aria-labelledby="photoSlimTitle">
+    <div class="modal-head">
+      <div>
+        <p class="modal-kicker">记录数据 · 身材照</p>
+        <h2 id="photoSlimTitle">把照片压小一点</h2>
+      </div>
+      <button class="modal-close" type="button" id="photoSlimClose" aria-label="关闭瘦身">×</button>
+    </div>
+    <div class="form-body">
+      <p class="form-lead" id="photoSlimText">—</p>
+      <div class="folder-choices" id="photoSlimChoices">
+        <button class="folder-choice no-arrow" type="button" data-slim="1200">
+          <strong>留 1200 长边</strong>
+          <span>线条还看得清，体积大概减一半。</span>
+        </button>
+        <button class="folder-choice no-arrow" type="button" data-slim="900">
+          <strong>留 900 长边</strong>
+          <span>手机上翻看够用，体积减到三分之一左右。</span>
+        </button>
+        <button class="folder-choice no-arrow" type="button" data-slim="560">
+          <strong>只留缩略图</strong>
+          <span>最省地方，但放大看会糊。复盘小图和画廊本来就用这个尺寸，不受影响。</span>
+        </button>
+      </div>
+      <p class="form-hint" id="photoSlimWarn">压小是覆盖，压完变不回原图。想留原图，先跑一次「导出全部记录」，或者先把照片文件夹复制一份。</p>
+    </div>
+    <div class="form-foot">
+      <button class="ghost-btn" type="button" id="photoSlimCancel">取消</button>
     </div>
   </div>
 </div>
@@ -7998,6 +8779,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     autoAddAfterCreate:true,
     neoStep:false,
     bubblePhoto:false,
+    brandStyle:"windows",
     startDate:"",
     setsPresets:[...DEFAULT_SETS_PRESETS],
     repsPresets:[...DEFAULT_REPS_PRESETS],
@@ -8028,6 +8810,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
         settings.autoAddAfterCreate = data.autoAddAfterCreate !== false;
         settings.neoStep = Boolean(data.neoStep);
         settings.bubblePhoto = Boolean(data.bubblePhoto);
+        settings.brandStyle = data.brandStyle === "mac" ? "mac" : "windows";
         settings.startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.startDate || "")) ? data.startDate : "";
         settings.setsPresets = cleanPresets(data.setsPresets, DEFAULT_SETS_PRESETS);
         settings.repsPresets = cleanPresets(data.repsPresets, DEFAULT_REPS_PRESETS);
@@ -8046,6 +8829,21 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     } catch (err) {
       console.warn("[settings] 写入失败", err);
     }
+  }
+
+  /* ---------- 品牌样式：Windows 用三盏交通灯，Mac 把 Repy 四个字母当灯 ----------
+     只换外观，不动数据。body 上挂 brand-mac，样式全在 CSS 里分叉；
+     这里只负责记住选择、把设置页那两颗按钮点亮。 */
+  function applyBrandStyle(){
+    const mac = settings.brandStyle === "mac";
+    document.body.classList.toggle("brand-mac", mac);
+    const seg = $("setBrandSeg");
+    if (!seg) return;
+    seg.querySelectorAll(".brand-opt").forEach(btn => {
+      const on = btn.dataset.brand === (mac ? "mac" : "windows");
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
   }
 
   const WEEK_PLAN = {
@@ -8327,7 +9125,8 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
         })
       }));
 
-    if (Number.isInteger(data.activeDay) && WEEK_PLAN[data.activeDay]) state.activeDay = data.activeDay;
+    /* 打开软件就站在「今天」这一天，不沿用上次点过的星期 —— 否则今天有安排，
+       日期行左边却亮着别的一天，像是多出一块底色 */
     if (typeof data.activeGroup === "string" && POOL_TABS.includes(data.activeGroup)) state.activeGroup = data.activeGroup;
     if (["part","name","latest"].includes(data.sort)) state.sort = data.sort;
     state.effort = clampEffort(data.effort);
@@ -9873,6 +10672,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     thumb.style.width = Math.round(ar.width) + "px";
     thumb.style.height = Math.round(ar.height) + "px";
     thumb.style.transform = `translate(${Math.round(ar.left - nr.left)}px, ${Math.round(ar.top - nr.top)}px)`;
+    /* 滑块跟着那一页的本色走：撰写红、复盘黄、趋势绿 */
     const tints = {
       generator:"rgba(223,91,74,.30)",
       overview:"rgba(232,177,48,.32)",
@@ -9895,8 +10695,6 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
        加在 body 上会让「点页面任何地方」都触发 showPage() */
     document.body.dataset.activePage = page;
     document.body.classList.toggle("rb-hidden", page !== "generator");
-    const floatTools = $("floatTools");
-    if (floatTools) floatTools.hidden = page !== "generator";
     document.querySelectorAll(".side-nav-btn[data-page], .side-gear[data-page]").forEach(btn => {
       const current = btn.dataset.page === page;
       btn.classList.toggle("is-current", current);
@@ -9985,6 +10783,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
 
     hasSaved = true;
     updateSteps();
+    renderTodayStrip();
     selectedDate = key;
     if (!$("overviewPage").hidden) {
       calCursor = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
@@ -10077,6 +10876,33 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     updatePreview();
   }
 
+  /* 一次加一批（今天的动作一键带入用）：只在末尾重绘一次 */
+  function addActions(ids){
+    let added = 0;
+    (ids || []).forEach(actionId => {
+      if (selectedEntry(actionId)) return;
+      const action = ACTION_MAP.get(actionId);
+      if (!action) return;
+      state.selected.push({
+        uid:uid("action"),
+        actionId,
+        isKey:false,
+        note:"",
+        noteOpen:false,
+        loads:[isCardio(action) ? createSeg() : createLoad(actionId)]
+      });
+      added += 1;
+    });
+    if (added){
+      hasSaved = false;
+      hasCopied = false;
+      renderBuilder();
+      syncPoolSelection();
+      updatePreview();
+    }
+    return added;
+  }
+
   function scrollToEntry(entry){
     const card = document.querySelector(`.selected-card[data-action-uid="${entry.uid}"]`);
     if (!card) return;
@@ -10157,16 +10983,61 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     return `<button class="day-tab${index === state.activeDay ? " active" : ""}${index === today ? " today" : ""}" type="button" draggable="false" data-day="${index}" aria-pressed="${index === state.activeDay}"><span class="day-label">${day.label.replace("周","")}</span></button>`;
   }
 
+  /* 这一天哪个部位的动作最多，星期标签就用那个部位的索引色 —— 跟 RepyNeo 同一套算法 */
+  function dominantGroupOf(items){
+    const tally = {};
+    (items || []).forEach(id => {
+      const action = ACTION_MAP.get(id);
+      if (!action || !action.group) return;
+      tally[action.group] = (tally[action.group] || 0) + 1;
+    });
+    let group = "";
+    let most = 0;
+    Object.keys(tally).forEach(key => {
+      if (tally[key] > most){
+        most = tally[key];
+        group = key;
+      }
+    });
+    return group;
+  }
+
+  /* 并列最多的部位一起取出来（最多两个），供星期标签做双色渐变 */
+  function dominantGroupOf(items){
+    const tally = {};
+    (items || []).forEach(id => {
+      const action = ACTION_MAP.get(id);
+      if (!action || !action.group) return;
+      tally[action.group] = (tally[action.group] || 0) + 1;
+    });
+    let group = "";
+    let most = 0;
+    Object.keys(tally).forEach(key => {
+      if (tally[key] > most){
+        most = tally[key];
+        group = key;
+      }
+    });
+    return group;
+  }
+
+  function groupColorOf(group){
+    return (GROUPS[group] || {}).color || "";
+  }
+
   function renderDayTabs(){
     const today = new Date().getDay();
     $("dayTabs").innerHTML = DAY_ORDER.map(index => {
       const plan = weekPlan[index] || {items:[]};
       const day = WEEK_PLAN[index];
+      const items = plan.items || [];
+      const tint = items.length ? groupColorOf(dominantGroupOf(items)) : "";
       const classes = ["day-tab"];
       if (index === state.activeDay) classes.push("active");
       if (index === today) classes.push("today");
-      if ((plan.items || []).length) classes.push("has-plan");
-      return `<button class="${classes.join(" ")}" type="button" draggable="false" data-day="${index}" aria-pressed="${index === state.activeDay}"><span class="day-label">${day.label.replace("周","")}</span></button>`;
+      if (items.length) classes.push("has-plan");
+      const style = tint ? ` style="--tab-color:${tint}"` : "";
+      return `<button class="${classes.join(" ")}"${style} type="button" draggable="false" data-day="${index}" aria-pressed="${index === state.activeDay}"><span class="day-label">${day.label.replace("周","")}</span></button>`;
     }).join("");
     moveDayThumb();
   }
@@ -10179,8 +11050,10 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     if (!active || !active.offsetWidth) return;
     thumb.style.width = active.offsetWidth + "px";
     thumb.style.transform = "translateX(" + active.offsetLeft + "px)";
-    thumb.style.setProperty("--thumb-tint", active.classList.contains("has-plan")
-      ? "rgba(214,240,226,.66)" : "rgba(255,255,255,.68)");
+    const tint = (active.style.getPropertyValue("--tab-color") || "").trim();
+    thumb.style.setProperty("--thumb-tint", tint
+      ? `color-mix(in srgb,${tint} 34%,#fff)`
+      : "rgba(255,255,255,.68)");
   }
   window.addEventListener("resize", moveDayThumb);
 
@@ -10211,14 +11084,20 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     $("planTime").textContent = dayPlan.label;
     $("planName").textContent = plan.name || (items.length ? `${items.length} 个动作` : "还没有安排动作");
     $("planNote").textContent = items.length
-      ? `点卡片加入本次编排 · 共 ${items.length} 个动作`
+      ? "点卡片加入本次编排"
       : "点右上角「编辑一周安排」，从动作池里挑几个动作";
     $("dailyCount").textContent = `${items.length} 个动作`;
 
     if (!items.length) {
-      $("dailyList").innerHTML = `<div class="empty-day">${dayPlan.label}还没有安排动作。<br>点「编辑一周安排」挑几个，下次打开这一天就有。</div>`;
+      /* 空的时候只留一处说法：说明条让位，把话和出口都放进列表区，不再说两遍 */
+      const banner = $("planBanner");
+      if (banner) banner.hidden = true;
+      $("dailyList").innerHTML = `<button class="empty-day" type="button" data-empty-plan="${state.activeDay}"><span>把常练的动作存成${dayPlan.label}的固定安排，下次打开这一天就能直接点。</span><b>点这里编辑一周安排</b></button>`;
+      renderTodayStrip();
       return;
     }
+    const bannerEl = $("planBanner");
+    if (bannerEl) bannerEl.hidden = false;
 
     $("dailyList").innerHTML = items.map(action => {
       const selected = Boolean(selectedEntry(action.id));
@@ -10231,6 +11110,101 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
           <span class="choice-add" aria-hidden="true">${selected ? "×" : "+"}</span>
         </button>`;
     }).join("");
+    renderTodayStrip();
+  }
+
+  /* ---------- 今日条：今天练什么 / 上次什么时候练的 / 直接开始 ---------- */
+  function todayPlan(){
+    const day = new Date().getDay();
+    const plan = weekPlan[day] || {items:[]};
+    const preset = WEEK_PLAN[day] || {};
+    return {
+      day,
+      label: preset.label || "今天",
+      name: String(plan.name || "").trim(),
+      items: (plan.items || []).map(id => ACTION_MAP.get(id)).filter(Boolean)
+    };
+  }
+
+  /* 这一天之前、最近一次练过 group（不传就不限部位）的日期 */
+  function lastTrainedBefore(key, group){
+    let best = "";
+    Object.keys(recordDb || {}).forEach(date => {
+      if (date >= key) return;
+      const list = recordDb[date];
+      if (!Array.isArray(list) || !list.length) return;
+      if (group && !list.some(rec => (rec.items || []).some(item => item.group === group))) return;
+      if (!best || date > best) best = date;
+    });
+    return best;
+  }
+
+  function gapText(fromKey, toKey){
+    if (!fromKey) return "";
+    const from = new Date(`${fromKey}T00:00:00`);
+    const to = new Date(`${toKey}T00:00:00`);
+    const gap = Math.round((to - from) / 86400000);
+    if (!(gap > 0)) return "";
+    if (gap === 1) return "昨天练过";
+    return `${gap} 天前练过`;
+  }
+
+  function renderTodayStrip(){
+    if (!$("todayDay") || !$("todayPlan")) return;
+    const plan = todayPlan();
+    const key = dateKey(new Date());
+    const saved = Array.isArray(recordDb[key]) ? recordDb[key].length : 0;
+
+    const groups = [];
+    plan.items.forEach(action => {
+      if (!groups.includes(action.group)) groups.push(action.group);
+    });
+
+    const facts = plan.items.length
+      ? `${groups.slice(0, 2).join(" · ")} · ${plan.items.length} 个动作`
+      : "";
+    /* 自己给这一天起过名字就用名字，否则退回「部位 · 几个动作」 */
+    const headline = plan.items.length ? (plan.name || facts) : "今天还没有安排";
+
+    $("todayDay").textContent = plan.label;
+    $("todayPlan").textContent = headline;
+
+    const parts = [];
+    if (facts && facts !== headline) parts.push(facts);
+    const last = lastTrainedBefore(key, groups[0] || "");
+    const gap = gapText(last, key);
+    if (gap) parts.push(gap);
+    $("todaySub").innerHTML = parts.join(" · ")
+      || (plan.items.length ? "在下面挑几个，或者改一周安排" : "挑几个动作就可以开始");
+
+    syncTodayCta();
+  }
+
+  /* hero 右上那颗按钮就是日历开关：文案跟着右栏开合走 */
+  function syncTodayCta(){
+    const btn = $("todayStart");
+    if (!btn) return;
+    const closed = document.body.classList.contains("rb-closed");
+    btn.textContent = closed ? "打开日历" : "关闭日历";
+    btn.dataset.mode = closed ? "open" : "close";
+  }
+
+  /* 说明面板：默认收起，点「打开气泡」或点机器人展开 */
+  function setTalkOpen(open, pane){
+    const talk = $("repyTalk");
+    if (!talk) return;
+    talk.hidden = !open;
+    document.body.classList.toggle("talk-open", open);
+    const help = $("todayHelp");
+    if (help){
+      help.setAttribute("aria-expanded", String(open));
+      /* 同一个位置开 / 关，按下去之后要能按回来 */
+      help.textContent = open ? "关闭气泡" : "打开气泡";
+      help.title = open ? "收起 Repy 的说明气泡" : "打开 Repy 的说明气泡";
+    }
+    if (!open) return;
+    /* 收起时量不到高度，展开了要重新量一次再决定放哪一屏 */
+    window.dispatchEvent(new CustomEvent("repy:talk", {detail: Number.isFinite(pane) ? pane : 0}));
   }
 
   function inTab(action, tab){
@@ -10283,7 +11257,9 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     const hasSearch = Boolean(state.search.trim());
     const filtering = hasSearch || state.activeGroup !== "全部";
 
-    $("allCount").textContent = `全 ${total} 个`;
+    /* 数量信息已经并进右侧的「展开 · 全 N 个动作」，这里只是留个兜底 */
+    const allCount = $("allCount");
+    if (allCount) allCount.textContent = `全 ${total} 个`;
     $("poolStatus").innerHTML = filtering
       ? `筛出 <b>${list.length}</b> 个 · 可搜动作名与又称`
       : `可搜动作名与又称 · 共 <b>${total}</b> 个动作`;
@@ -10975,6 +11951,11 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
   });
 
   $("dailyList").addEventListener("click", event => {
+    const emptyPlan = event.target.closest("[data-empty-plan]");
+    if (emptyPlan){
+      openPlanEditor(Number(emptyPlan.dataset.emptyPlan));
+      return;
+    }
     const button = event.target.closest("[data-action-id]");
     if (!button) return;
     const actionId = button.dataset.actionId;
@@ -11554,9 +12535,9 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     poolToggleEl.classList.toggle("is-open", open);
     poolToggleEl.setAttribute("aria-expanded", open ? "true" : "false");
     const label = poolToggleEl.querySelector(".pt-label");
-    if (label) label.textContent = open ? "收起全部动作池" : "展开全部动作池";
+    if (label) label.textContent = open ? "收起动作池" : "展开动作池";
     const cue = $("poolToggleCue");
-    if (cue) cue.textContent = open ? `全 ${ACTIONS.length} 个动作 · 可搜索筛选` : `全 ${ACTIONS.length} 个动作`;
+    if (cue) cue.textContent = `全 ${ACTIONS.length} 个动作`;
   }
 
   poolToggleEl.addEventListener("click", () => {
@@ -11947,6 +12928,20 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
   });
   $("editPlanBtn").addEventListener("click", () => openPlanEditor(state.activeDay));
 
+  /* 今日条的两个出口：一个是开始，一个是说明 */
+  const todayHelpBtn = $("todayHelp");
+  if (todayHelpBtn) todayHelpBtn.addEventListener("click", () => {
+    const talk = $("repyTalk");
+    setTalkOpen(Boolean(talk && talk.hidden), 1);
+  });
+
+  const todayStartBtn = $("todayStart");
+  if (todayStartBtn) todayStartBtn.addEventListener("click", () => {
+    /* 这颗按钮只干一件事：开关右侧日历 */
+    const cal = $("calToggle");
+    if (cal) cal.click();
+  });
+
   /* ---------- 设置页 ---------- */
   function renderChatSettings(){
     syncChatCount();
@@ -11980,6 +12975,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     $("setAutoAdd").checked = settings.autoAddAfterCreate;
     $("setNeoStep").checked = settings.neoStep;
     if ($("setBubblePhoto")) $("setBubblePhoto").checked = settings.bubblePhoto;
+    applyBrandStyle();
     syncNeoPanel();
     renderChatSettings();
 
@@ -12006,6 +13002,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     const count = days.reduce((sum, key) => sum + recordDb[key].length, 0);
     const shots = photoStats();
     $("setRecCount").textContent = `${days.length} 天 · ${count} 条记录` + (shots.count ? ` · ${shots.count} 张身材照` : "");
+    renderPhotoSizeRow();
     $("setClearRecords").disabled = count === 0;
 
     refreshDesktopInfo();
@@ -12514,7 +13511,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
   $("aiStripCopy").addEventListener("click", () => copyAiDoc("接入说明已复制，粘给 agent 就能用"));
 
   /* ---------- 桌面能力：数据目录 / 覆盖升级 / AI 接入 ---------- */
-  const APP_VERSION = "2.1.3";
+  const APP_VERSION = "2.1.4";
   let desktopInfo = null;
 
   /* mac 和 Windows 的安装/卸载方式不一样，文案跟着系统走 */
@@ -12686,6 +13683,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
 
   let snapshotTimer = null;
   function syncSnapshot(){
+    syncFolder();
     if (!window.desktop?.syncSnapshot) return;
     clearTimeout(snapshotTimer);
     snapshotTimer = setTimeout(() => {
@@ -12696,6 +13694,675 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       }
     }, 220);
   }
+
+  /* ---------- 记录文件夹：让记录住在一个普通文件夹里 ----------
+     文件夹里就是真身：repy-records.json 存全量数据（键值原样搬，不经二次序列化），
+     photos/ 下一张照片一个文件、外加一份 index.json 记日期和缩略图。
+     启动时 preload 已经把文件夹读进 localStorage，这边只负责：
+     每次保存写回去、照片增删同步过去、以及「切换记录文件夹」这一整套搬运。 */
+  const FOLDER_DATA_KEYS = [
+    STORAGE_KEY, RECORDS_KEY, CUSTOM_KEY, PLAN_KEY, SETTINGS_KEY, HIDDEN_KEY,
+    CHAT_KEY, BACKFILL_KEY, TREND_KEY, DAY_NOTE_KEY, BODY_KEY, TREND_PREFS_KEY,
+    "overview-ai-strip-hidden-v1", "release-seen-version",
+    "repy-rightbar-closed-v1", "repy-backfill-no-prompt-v1"
+  ];
+
+  /* 覆盖时按块问：一块对应一组存储键 */
+  const FOLDER_CATS = [
+    { id:"records", label:"训练记录", note:"每天记了哪些动作、多重、几组", keys:[RECORDS_KEY] },
+    { id:"photos",  label:"身材照", note:"照片、日期、缩略图一起换", keys:[] },
+    { id:"actions", label:"自建动作", note:"含已经藏起来的那些动作", keys:[CUSTOM_KEY, HIDDEN_KEY] },
+    { id:"plan",    label:"一周安排", note:"七天各自排了哪些动作", keys:[PLAN_KEY] },
+    { id:"prefs",   label:"设置与偏好", note:"起点日期、常用组次、气泡开关这些", keys:[SETTINGS_KEY, TREND_PREFS_KEY, CHAT_KEY, STORAGE_KEY, "overview-ai-strip-hidden-v1", "repy-rightbar-closed-v1", "repy-backfill-no-prompt-v1", "release-seen-version"] },
+    { id:"trend",   label:"趋势、小记与体重", note:"动作趋势、当天小记、体重腰围", keys:[TREND_KEY, DAY_NOTE_KEY, BODY_KEY] }
+  ];
+
+  const folderApi = () => (window.desktop && window.desktop.folder) || null;
+  const folderBootInfo = (window.desktop && window.desktop.folderBoot) || { mode:"local" };
+  let folderNow = {
+    configured: folderBootInfo.mode === "folder",
+    dir: folderBootInfo.dir || "",
+    exists: folderBootInfo.mode === "folder",
+    canUndo: false
+  };
+  let folderDraft = null;
+  let folderPhotoMute = false;
+  let folderSaveTimer = null;
+  let folderSaveBusy = false;
+  let folderSwitchBusy = false;
+
+  function dumpFolderData(){
+    const out = {};
+    FOLDER_DATA_KEYS.forEach(key => {
+      let value = null;
+      try { value = localStorage.getItem(key); } catch (err) { value = null; }
+      if (value !== null) out[key] = value;
+    });
+    return out;
+  }
+
+  function parseFolderJson(text){
+    if (text == null) return undefined;
+    try { return JSON.parse(text); } catch (err) { return undefined; }
+  }
+
+  /* 并入：同一条按 id 认，认不出的再看保存时刻；两边都没见过的才补进来 */
+  function mergeRecordDb(left, right){
+    const out = {};
+    const dates = new Set(Object.keys(left || {}).concat(Object.keys(right || {})));
+    dates.forEach(date => {
+      const merged = [];
+      const seen = new Set();
+      const push = rec => {
+        if (!rec || typeof rec !== "object") return;
+        const stamp = Number(rec.savedAt) || 0;
+        const sig = rec.id ? "id:" + rec.id : "at:" + stamp;
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        merged.push(rec);
+      };
+      const mine = Array.isArray(left && left[date]) ? left[date] : [];
+      const theirs = Array.isArray(right && right[date]) ? right[date] : [];
+      mine.forEach(push);
+      theirs.forEach(push);
+      if (merged.length) out[date] = merged.sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0));
+    });
+    return out;
+  }
+
+  function mergeIdList(left, right){
+    const out = Array.isArray(left) ? left.slice() : [];
+    const seen = new Set(out.map(item => (item && item.id) || item));
+    (Array.isArray(right) ? right : []).forEach(item => {
+      const sig = (item && item.id) || item;
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      out.push(item);
+    });
+    return out;
+  }
+
+  function mergePlanDb(left, right){
+    const out = Object.assign({}, left || {});
+    Object.keys(right || {}).forEach(day => {
+      const mine = out[day];
+      const theirs = right[day];
+      if (!mine || typeof mine !== "object"){ out[day] = theirs; return; }
+      if (!theirs || typeof theirs !== "object") return;
+      const items = mergeIdList(mine.items || [], theirs.items || []);
+      out[day] = Object.assign({}, theirs, mine, { items });
+      if (!String(mine.name || "").trim() && String(theirs.name || "").trim()) out[day].name = theirs.name;
+    });
+    return out;
+  }
+
+  function fillMissingJson(mine, theirs){
+    if (!mine || typeof mine !== "object" || Array.isArray(mine)) return mine;
+    if (!theirs || typeof theirs !== "object" || Array.isArray(theirs)) return mine;
+    return Object.assign({}, theirs, mine);
+  }
+
+  /* 并入的规矩：本机那份优先，文件夹里多出来的才补——绝不拿文件夹里的悄悄盖掉本机 */
+  function mergeFolderKey(key, localText, folderText){
+    if (folderText === undefined) return localText;
+    if (localText === undefined) return folderText;
+    const mine = parseFolderJson(localText);
+    const theirs = parseFolderJson(folderText);
+    if (mine === undefined || theirs === undefined) return localText;
+    if (key === RECORDS_KEY) return JSON.stringify(mergeRecordDb(mine, theirs));
+    if (key === CUSTOM_KEY || key === HIDDEN_KEY) return JSON.stringify(mergeIdList(mine, theirs));
+    if (key === PLAN_KEY) return JSON.stringify(mergePlanDb(mine, theirs));
+    if (key === SETTINGS_KEY || key === TREND_PREFS_KEY || key === STORAGE_KEY ||
+        key === DAY_NOTE_KEY || key === BODY_KEY || key === TREND_KEY){
+      return JSON.stringify(fillMissingJson(mine, theirs));
+    }
+    return localText;
+  }
+
+  function mergeFolderData(localRaw, folderRaw){
+    const out = Object.assign({}, localRaw);
+    FOLDER_DATA_KEYS.forEach(key => {
+      if (out[key] === undefined){ if (folderRaw[key] !== undefined) out[key] = folderRaw[key]; return; }
+      out[key] = mergeFolderKey(key, out[key], folderRaw[key]);
+    });
+    return out;
+  }
+
+  function replaceFolderData(localRaw, folderRaw, catIds){
+    const out = Object.assign({}, localRaw);
+    FOLDER_CATS.filter(cat => catIds.has(cat.id)).forEach(cat => {
+      cat.keys.forEach(key => {
+        if (folderRaw[key] === undefined) delete out[key];
+        else out[key] = folderRaw[key];
+      });
+    });
+    return out;
+  }
+
+  function folderLocalStats(){
+    const db = loadRecords();
+    let days = 0;
+    let records = 0;
+    Object.keys(db).forEach(day => {
+      const list = Array.isArray(db[day]) ? db[day] : [];
+      if (list.length){ days += 1; records += list.length; }
+    });
+    return { days, records, photos: photoMeta.length };
+  }
+
+  /* 每次保存都写回文件夹：syncSnapshot 已经挂满全局，这里搭同一班车。
+     主进程如果发现「另一台电脑在写」，会把对方那份先收进备份再写，
+     并在回执里带 conflict——这时候问一句要不要并进来。 */
+  function syncFolder(){
+    const api = folderApi();
+    if (!api || !folderNow.configured) return;
+    clearTimeout(folderSaveTimer);
+    folderSaveTimer = setTimeout(async () => {
+      if (folderSaveBusy) return;
+      folderSaveBusy = true;
+      try {
+        const res = await api.save(dumpFolderData());
+        if (res && res.conflict) showFolderConflict(res.conflict);
+      } catch (err) {} finally { folderSaveBusy = false; }
+    }, 320);
+  }
+
+  function folderPhotoSync(meta, data){
+    const api = folderApi();
+    if (!api || folderPhotoMute || !folderNow.configured || !meta || !meta.id || !data) return;
+    api.photoPut(meta, data).catch(() => {});
+  }
+
+  function folderPhotoRemove(id){
+    const api = folderApi();
+    if (!api || folderPhotoMute || !folderNow.configured || !id) return;
+    api.photoDrop(id).catch(() => {});
+  }
+
+  /* 光靠 syncSnapshot 会漏：设置开关、改台词这些只写 localStorage，
+     并没有叫 syncSnapshot。直接盯住 localStorage 的写入，
+     凡是数据键被改动就排一次写回文件夹——新增写入点不用再逐个埋。 */
+  (function watchFolderStorage(){
+    if (!folderApi()) return;
+    const proto = window.Storage && window.Storage.prototype;
+    if (!proto || proto.__repyFolderHooked) return;
+    const keys = new Set(FOLDER_DATA_KEYS);
+    const wrap = name => {
+      const original = proto[name];
+      if (typeof original !== "function") return;
+      proto[name] = function (key) {
+        const result = original.apply(this, arguments);
+        if (name === "clear" || keys.has(String(key))) syncFolder();
+        return result;
+      };
+    };
+    wrap("setItem");
+    wrap("removeItem");
+    wrap("clear");
+    try { Object.defineProperty(proto, "__repyFolderHooked", { value: true, configurable: true }); } catch (err) {}
+  })();
+
+  /* 关窗口前把最后一笔补上：IPC 的 send 不用等回执，够赶在进程退出前发出去 */
+  window.addEventListener("beforeunload", () => {
+    const api = folderApi();
+    if (!api || !folderNow.configured || !api.saveNow) return;
+    try { api.saveNow(dumpFolderData()); } catch (err) {}
+  });
+
+  function folderSizeText(bytes){
+    const n = Number(bytes) || 0;
+    if (n <= 0) return "";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
+    const mb = n / 1024 / 1024;
+    return (mb < 10 ? mb.toFixed(1) : String(Math.round(mb))) + " MB";
+  }
+
+  function folderWhenText(iso){
+    const d = new Date(String(iso || ""));
+    if (!d || Number.isNaN(d.getTime())) return "";
+    const pad = n => String(n).padStart(2, "0");
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  /* 记录文件夹那一行的第二行：什么时候写的、多少条、多大、是不是另一台机器写的。
+     放网盘的时候，这一行就是「有没有在正常同步」的唯一凭据。 */
+  function renderFolderMeta(){
+    const meta = $("setFolderMeta");
+    if (!meta) return;
+    if (!folderApi() || !folderNow.configured || !folderNow.exists){
+      meta.hidden = true;
+      meta.textContent = "";
+      return;
+    }
+    const s = folderNow.stats || {};
+    const parts = [];
+    const when = folderWhenText(s.savedAt);
+    if (when) parts.push(when);
+    if (s.days || s.records) parts.push(`${s.days || 0} 天 ${s.records || 0} 条`);
+    if (s.photos) parts.push(`照片 ${s.photos} 张`);
+    const total = folderSizeText(s.bytes);
+    if (total) parts.push("共 " + total);
+    const foreign = s.device && folderNow.host && s.device !== folderNow.host;
+    if (foreign) parts.push(`由 ${s.device} 写入`);
+    meta.textContent = parts.join(" · ");
+    meta.hidden = !parts.length;
+    meta.classList.toggle("warn", Boolean(foreign));
+  }
+
+  function renderFolderRow(){
+    const path = $("setFolderPath");
+    if (!path) return;
+    if (!folderApi()){
+      path.textContent = "浏览器预览里没有文件夹";
+      renderFolderMeta();
+      return;
+    }
+    if (!folderNow.configured) path.textContent = "本机应用数据目录（还没设文件夹）";
+    else if (!folderNow.exists) path.textContent = `${folderNow.dir} · 找不到了`;
+    else path.textContent = folderNow.dir;
+    const undo = $("setFolderUndo");
+    if (undo) undo.hidden = !folderNow.canUndo;
+    renderFolderMeta();
+  }
+
+  async function refreshFolderState(){
+    const api = folderApi();
+    if (!api) return null;
+    const state = await api.state().catch(() => null);
+    if (state) folderNow = state;
+    renderFolderRow();
+    return folderNow;
+  }
+
+  function showFolderPane(id){
+    ["folderPaneChoice", "folderPaneSummary", "folderPanePick", "folderPaneBusy", "folderPaneMissing"].forEach(name => {
+      const node = $(name);
+      if (node) node.hidden = name !== id;
+    });
+  }
+
+  function setFolderBusy(text, ratio){
+    const label = $("folderBusyText");
+    if (label) label.textContent = text;
+    const fill = $("folderBarFill");
+    if (fill) fill.style.width = Math.round(Math.max(0, Math.min(1, ratio || 0)) * 100) + "%";
+  }
+
+  function closeFolderModal(){
+    $("folderModal").hidden = true;
+    folderDraft = null;
+  }
+
+  function openFolderSwitch(){
+    if (!folderApi()){
+      showToast("桌面版里才能切换记录文件夹");
+      return;
+    }
+    folderDraft = { keep:true, dir:"", incoming:null, cats:null };
+    $("folderModal").hidden = false;
+    showFolderPane("folderPaneChoice");
+  }
+
+  async function folderPickAndRead(){
+    const api = folderApi();
+    if (!api || !folderDraft) return;
+    const pick = await api.pick().catch(() => null);
+    if (!pick || !pick.ok){
+      if (pick && pick.canceled) closeFolderModal();
+      else showToast("没能选到文件夹");
+      return;
+    }
+    folderDraft.dir = pick.dir;
+    folderDraft.incoming = null;
+    folderDraft.cats = null;
+    showFolderPane("folderPaneBusy");
+    setFolderBusy("正在读这个文件夹…", 0.18);
+    const read = await api.read(pick.dir).catch(() => null);
+    if (!read){
+      showToast("读不了这个文件夹");
+      showFolderPane("folderPaneChoice");
+      return;
+    }
+    if (read.reason === "missing"){
+      showFolderMissing(pick.dir, "missing");
+      return;
+    }
+    if (read.reason === "broken"){
+      showToast("这个文件夹里的记录文件读不出来，换一个，或者先把那份 repy-records.json 修好");
+      showFolderPane("folderPaneChoice");
+      return;
+    }
+    folderDraft.incoming = read;
+    setFolderBusy("读完了", 0.3);
+    showFolderSummary();
+  }
+
+  function showFolderSummary(){
+    if (!folderDraft) return;
+    const read = folderDraft.incoming;
+    const empty = !read || !read.ok;
+    const stats = (read && read.stats) || { days:0, records:0, photos:0, actions:0 };
+    const local = folderLocalStats();
+
+    $("folderSummary").innerHTML = [
+      `<div class="fs-row"><span class="fs-key">文件夹</span></div>`,
+      `<div class="fs-path">${escapeHtml(folderDraft.dir)}</div>`,
+      `<div class="fs-row"><span class="fs-key">文件夹里</span><span class="fs-val">${empty ? "空的，还没有 Repy 的记录" : `${stats.days} 天 · ${stats.records} 条记录 · ${stats.photos} 张身材照`}</span></div>`,
+      `<div class="fs-row"><span class="fs-key">本机现在</span><span class="fs-val">${local.days} 天 · ${local.records} 条记录 · ${local.photos} 张身材照</span></div>`
+    ].join("");
+
+    const actions = $("folderSummaryActions");
+    const note = $("folderSummaryNote");
+    if (empty){
+      actions.innerHTML = `
+        <button class="folder-choice" type="button" data-folder-go="use-empty"><strong>就把这个文件夹当新家</strong><span>本机这份整份写进去，以后都住这儿。</span></button>
+        <button class="folder-choice" type="button" data-folder-go="again"><strong>换一个文件夹</strong><span>刚才选错了，重新选一个。</span></button>`;
+      note.textContent = "这个文件夹里还没有记录，所以不用问并入还是覆盖。";
+    } else if (folderDraft.keep){
+      actions.innerHTML = `
+        <button class="folder-choice" type="button" data-folder-go="merge"><strong>并入（两边都留）</strong><span>文件夹里的补进本机，同一条不会记两遍。</span></button>
+        <button class="folder-choice" type="button" data-folder-go="replace"><strong>覆盖（用文件夹里的）</strong><span>下一步选覆盖哪几块，没勾的照旧。</span></button>`;
+      note.textContent = "动手之前，本机这份会先备份一份，出事能撤销。";
+    } else {
+      actions.innerHTML = `
+        <button class="folder-choice" type="button" data-folder-go="import"><strong>直接导入，清掉本机的</strong><span>记录、动作、安排、设置、身材照全换成文件夹里的。</span></button>
+        <button class="folder-choice" type="button" data-folder-go="again"><strong>换一个文件夹</strong><span>刚才选错了，重新选一个。</span></button>`;
+      note.textContent = "动手之前，本机这份会先备份一份，选错了还能撤销。";
+    }
+
+    actions.querySelectorAll("[data-folder-go]").forEach(button => {
+      button.addEventListener("click", () => {
+        const go = button.dataset.folderGo;
+        if (go === "merge" || go === "use-empty") runFolderSwitch("merge");
+        else if (go === "replace") showFolderPick();
+        else if (go === "import") runFolderSwitch("import");
+        else if (go === "again") folderPickAndRead();
+      });
+    });
+
+    showFolderPane("folderPaneSummary");
+  }
+
+  function showFolderPick(){
+    const box = $("folderCats");
+    if (!box) return;
+    box.innerHTML = FOLDER_CATS.map(cat => `
+      <label class="folder-cat">
+        <input type="checkbox" data-folder-cat="${cat.id}" checked>
+        <span class="folder-cat-text"><strong>${cat.label}</strong><span>${cat.note}</span></span>
+      </label>`).join("");
+    showFolderPane("folderPanePick");
+  }
+
+  async function runFolderSwitch(kind){
+    const api = folderApi();
+    if (!api || !folderDraft || !folderDraft.dir){
+      closeFolderModal();
+      return;
+    }
+    if (folderSwitchBusy) return;   /* 连点两次不要跑两遍备份 */
+    folderSwitchBusy = true;
+    const dir = folderDraft.dir;
+    const incoming = folderDraft.incoming || { raw:{}, photos:[] };
+    const folderRaw = incoming.raw || {};
+    const folderIds = (incoming.photos || []).map(meta => meta.id);
+    const localRaw = dumpFolderData();
+    const cats = folderDraft.cats || new Set();
+
+    let finalRaw = localRaw;
+    if (kind === "merge") finalRaw = mergeFolderData(localRaw, folderRaw);
+    else if (kind === "replace") finalRaw = replaceFolderData(localRaw, folderRaw, cats);
+    else finalRaw = Object.assign({}, folderRaw);
+
+    showFolderPane("folderPaneBusy");
+    setFolderBusy("先把现在这份备份起来…", 0.08);
+    const backup = await api.backup(localRaw).catch(() => null);
+    if (!backup || !backup.ok){
+      folderSwitchBusy = false;
+      showToast("备份没成功，这次先不动数据");
+      showFolderPane("folderPaneSummary");
+      return;
+    }
+
+    /* 还没设过文件夹时，照片只在 IndexedDB 里，得一张张补进备份 */
+    if (!backup.photos){
+      const metas = await photoAll();
+      for (let i = 0; i < metas.length; i += 1){
+        setFolderBusy(`备份身材照 ${i + 1}/${metas.length}`, 0.1 + 0.3 * ((i + 1) / Math.max(1, metas.length)));
+        const data = await photoFull(metas[i].id);
+        if (data) await api.writePhoto(backup.dir, metas[i], data).catch(() => null);
+      }
+    }
+
+    setFolderBusy("写入记录文件…", 0.46);
+    const wrote = await api.writeData(dir, finalRaw).catch(() => null);
+    if (!wrote || !wrote.ok){
+      folderSwitchBusy = false;
+      showToast((wrote && wrote.error) || "写不进去，可能这个文件夹没有权限");
+      showFolderPane("folderPaneSummary");
+      return;
+    }
+
+    const keepLocalPhotos = kind === "merge" || (kind === "replace" && !cats.has("photos"));
+    if (keepLocalPhotos){
+      setFolderBusy("把身材照抄进文件夹…", 0.7);
+      await api.copyPhotos(backup.dir, dir).catch(() => null);
+    } else {
+      setFolderBusy("对齐身材照…", 0.7);
+      const folderSet = new Set(folderIds);
+      const extra = (await photoAll()).filter(meta => !folderSet.has(meta.id));
+      if (extra.length){
+        folderPhotoMute = true;
+        try { for (const meta of extra) await photoDrop(meta.id); } finally { folderPhotoMute = false; }
+      }
+    }
+
+    setFolderBusy("记下新的位置…", 0.94);
+    const saved = await api.set(dir, backup.dir).catch(() => null);
+    if (!saved || !saved.ok){
+      folderSwitchBusy = false;
+      showToast("没能记住新位置，数据已经写好了，再切一次就行");
+      return;
+    }
+    logLine("folder", `切换记录文件夹 → ${dir}（${kind}）`);
+    setFolderBusy("搬完了，正在重启界面…", 1);
+    setTimeout(() => location.reload(), 540);
+  }
+
+  async function undoFolderSwitch(){
+    const api = folderApi();
+    if (!api) return;
+    const res = await api.undo().catch(() => null);
+    if (!res || !res.ok){
+      showToast((res && res.error) || "没有可撤销的备份");
+      return;
+    }
+    const raw = res.raw || {};
+    folderNow.configured = false;   /* 别把恢复的数据又写回马上要离开的那个文件夹 */
+    FOLDER_DATA_KEYS.forEach(key => {
+      try {
+        if (raw[key] === undefined) localStorage.removeItem(key);
+        else localStorage.setItem(key, raw[key]);
+      } catch (err) {}
+    });
+    folderPhotoMute = true;
+    try {
+      const have = new Set((await photoAll()).map(meta => meta.id));
+      const want = (res.photos || []).filter(meta => meta && meta.id && !have.has(meta.id)).map(meta => meta.id);
+      if (want.length){
+        const pulled = await api.photos(res.backup, want).catch(() => []);
+        for (const hit of (pulled || [])) if (hit && hit.data) await photoPut(hit.meta, hit.data);
+      }
+    } catch (err) {
+    } finally {
+      folderPhotoMute = false;
+    }
+    logLine("folder", `撤销切换，回到 ${res.dir || "本机记录"}`);
+    showToast("已撤销，正在重启界面");
+    setTimeout(() => location.reload(), 420);
+  }
+
+  function showFolderMissing(dir, reason){
+    folderDraft = { keep:true, dir, incoming:null, cats:null };
+    $("folderMissingText").textContent = reason === "empty"
+      ? `${dir} 还在，但里面的 repy-records.json 不见了。这次先用本机这份，别在两边各记一半。`
+      : `找不到 ${dir}。可能被挪走、改名了，或者那个 U 盘没插。这次先用本机这份，别在两边各记一半。`;
+    $("folderModal").hidden = false;
+    showFolderPane("folderPaneMissing");
+  }
+
+  /* ---------- 双机共用同一个文件夹：另一台写过 ----------
+     场景：家里电脑还开着（内存里是早上的记录），健身房那台已经写过晚上的。
+     家里这台一保存就会把健身房那台整份盖掉。主进程在写之前发现这件事，
+     先把对方那份收进备份、再写本机，然后把 conflict 带回来问一句。 */
+  let folderConflictInfo = null;
+
+  function showFolderConflict(info){
+    if (!info || !info.stash) return;   /* 连备份都没成功就别打扰，反正本机已经写好了 */
+    if (folderConflictInfo && folderConflictInfo.stash === info.stash) return;
+    folderConflictInfo = info;
+    const when = folderWhenText(info.savedAt);
+    const who = escapeHtml(info.device || "另一台电脑");
+    const text = $("folderConflictText");
+    if (text) {
+      const head = when ? `在 ${escapeHtml(when)} ` : "";
+      text.innerHTML = `<b>${who}</b> ${head}写过这个文件夹。本机这份已经写进去了，它那份我留在备份里。要现在并进来吗？`;
+    }
+    $("folderConflictModal").hidden = false;
+    logLine("folder", `另一台机器写过这个文件夹：${info.device} ${info.savedAt}`);
+  }
+
+  function closeFolderConflict(){
+    const modal = $("folderConflictModal");
+    if (modal) modal.hidden = true;
+  }
+
+  async function mergeConflictNow(){
+    const api = folderApi();
+    const info = folderConflictInfo;
+    if (!api || !info){
+      closeFolderConflict();
+      return;
+    }
+    const btn = $("folderConflictMerge");
+    if (btn){ btn.disabled = true; btn.textContent = "正在并…"; }
+    try {
+      const read = await api.read(info.stash).catch(() => null);
+      if (!read || !read.ok || !read.raw){
+        showToast("那份没读出来，先留在备份里了");
+        return;
+      }
+      const merged = mergeFolderData(dumpFolderData(), read.raw);
+      /* 先落进 localStorage 再写文件夹：紧接着的 reload 会触发 beforeunload 的 saveNow，
+         它读的是 localStorage —— 不先写进去，刚并好的会被那份旧草稿盖回去（踩过）。 */
+      FOLDER_DATA_KEYS.forEach(key => {
+        if (merged[key] === undefined) return;
+        try { localStorage.setItem(key, merged[key]); } catch (err) {}
+      });
+      const wrote = await api.writeData(folderNow.dir, merged).catch(() => null);
+      if (!wrote || !wrote.ok){
+        showToast("并完写不回去，那份还在备份里");
+        return;
+      }
+      closeFolderConflict();
+      showToast("并进来了，两边都留着");
+      setTimeout(() => location.reload(), 600);
+    } catch (err) {
+      showToast("并的时候出错了，那份还在备份里");
+    } finally {
+      if (btn){ btn.disabled = false; btn.textContent = "并进来"; }
+    }
+  }
+
+  async function hydrateFolderPhotos(){
+    const api = folderApi();
+    if (!api || !folderNow.configured || !folderNow.dir) return;
+    try {
+      const info = await api.read(folderNow.dir).catch(() => null);
+      if (!info || !info.ok) return;
+      const have = new Set((await photoAll()).map(meta => meta.id));
+      const missing = (info.photos || []).filter(meta => meta && meta.id && !have.has(meta.id)).map(meta => meta.id);
+      if (!missing.length) return;
+      const pulled = await api.photos(folderNow.dir, missing).catch(() => []);
+      const usable = (pulled || []).filter(hit => hit && hit.meta && hit.data);
+      if (!usable.length) return;
+      folderPhotoMute = true;
+      try { for (const hit of usable) await photoPut(hit.meta, hit.data); } finally { folderPhotoMute = false; }
+      photoMeta = await photoReadMeta();
+      renderDayPhotos();
+      syncPhotoEntry();
+      refreshBubblePhoto();
+      renderSettings();
+      logLine("folder", `从文件夹补进 ${usable.length} 张身材照`);
+    } catch (err) {}
+  }
+
+  async function folderInit(){
+    const api = folderApi();
+    if (!api){
+      /* 网页预览版没有主进程：这一栏照实说，按钮别留成能点的样子 */
+      renderFolderRow();
+      ["setFolderSwitch", "setFolderOpen", "setFolderUndo"].forEach(id => {
+        const node = $(id);
+        if (node) node.disabled = true;
+      });
+      return;
+    }
+    await refreshFolderState();
+    if (folderBootInfo.mode === "fallback" && folderBootInfo.dir) showFolderMissing(folderBootInfo.dir, folderBootInfo.reason || "missing");
+    else if (folderNow.configured) hydrateFolderPhotos();
+    syncFolder();
+  }
+
+  if ($("setFolderSwitch")) $("setFolderSwitch").addEventListener("click", openFolderSwitch);
+  if ($("setFolderUndo")) $("setFolderUndo").addEventListener("click", undoFolderSwitch);
+  if ($("setFolderOpen")) $("setFolderOpen").addEventListener("click", async () => {
+    const api = folderApi();
+    if (!api){
+      showToast("桌面版里才能打开文件夹");
+      return;
+    }
+    const res = await api.open().catch(() => null);
+    if (!res || !res.ok) showToast((res && res.error) || "打开失败");
+  });
+  if ($("folderClose")) $("folderClose").addEventListener("click", closeFolderModal);
+  if ($("folderConflictClose")) $("folderConflictClose").addEventListener("click", closeFolderConflict);
+  if ($("folderConflictLater")) $("folderConflictLater").addEventListener("click", closeFolderConflict);
+  if ($("folderConflictMerge")) $("folderConflictMerge").addEventListener("click", mergeConflictNow);
+  if ($("folderKeep")) $("folderKeep").addEventListener("click", () => {
+    if (!folderDraft) folderDraft = { keep:true, dir:"", incoming:null, cats:null };
+    folderDraft.keep = true;
+    folderPickAndRead();
+  });
+  if ($("folderDrop")) $("folderDrop").addEventListener("click", () => {
+    if (!folderDraft) folderDraft = { keep:false, dir:"", incoming:null, cats:null };
+    folderDraft.keep = false;
+    folderPickAndRead();
+  });
+  if ($("folderPickBack")) $("folderPickBack").addEventListener("click", showFolderSummary);
+  if ($("folderPickGo")) $("folderPickGo").addEventListener("click", () => {
+    const cats = new Set([...document.querySelectorAll("[data-folder-cat]:checked")].map(node => node.dataset.folderCat));
+    if (!cats.size){
+      showToast("一块都没勾，那就什么都不用换");
+      return;
+    }
+    folderDraft.cats = cats;
+    runFolderSwitch("replace");
+  });
+  if ($("folderMissingPick")) $("folderMissingPick").addEventListener("click", () => {
+    closeFolderModal();
+    openFolderSwitch();
+  });
+  if ($("folderMissingDetach")) $("folderMissingDetach").addEventListener("click", async () => {
+    const api = folderApi();
+    if (api) await api.detach().catch(() => null);
+    logLine("folder", "找不到文件夹，先切回本机记录");
+    location.reload();
+  });
+  if ($("folderModal")) $("folderModal").addEventListener("click", event => {
+    if (event.target === $("folderModal")) closeFolderModal();
+  });
 
   /* ---------- 保存 ---------- */
   $("saveButton").addEventListener("click", () => {
@@ -13295,10 +14962,26 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
   });
 
   const RELEASE_KEY = "release-seen-version";
-  const RELEASE_VERSION = "2.1.3";
+  const RELEASE_VERSION = "2.1.4";
 
   /* 各版本更新日志：切版本换清单 */
   const RELEASES = [
+    {
+      version:"V2.1.4",
+      date:"2026.11.28",
+      title:"V2.1.4 更新内容",
+      items:[
+        "<b>打开就先看见今天</b>：以前一进来半屏是机器人在跟我说话，今天练什么要往下翻才看得见。现在顶上是窄窄一条：今天星期几、练哪个部位、上次隔了几天，右边一颗「打开日历」，点一下把日历栏拉出来，看上次练到哪天。台词收进「打开气泡」，想看再展开。",
+        "<b>记录文件夹</b>：设置里多了一项「切换记录文件夹」。选一个普通文件夹当记录的家——放网盘、放 U 盘都行，换电脑接着用。切换前先问你以前的记录是留着还是清掉：留着可以并入（两边都留），也可以拿文件夹里的覆盖，覆盖还能挑只换哪几块；清掉就直接导入。动手前自动备份一份，选错了还能撤销。设置里那行还会写清楚这个文件夹多大、多少条、什么时候写的、是不是另一台电脑写的——放网盘的时候，就靠这一行看它有没有在正常同步。",
+        "<b>两台电脑用一个文件夹</b>：家里一台、健身房一台，共用同一个网盘文件夹。要是另一台在你之后写过，我保存前会先把它的那份收进备份，再问你并进来还是先这样——不会一声不响地把人家那份盖掉。",
+        "<b>身材照瘦身</b>：身材照攒多了占地方。设置里多了「压小」：留 1200 长边、留 900 长边，或者只留缩略图，一次把原图重压一遍。压不小就不动，宁可不省也不把图弄糊。",
+        "<b>换新装</b>：机器人重新画了一遍，脑袋上顶了一条交通灯带，红黄绿跟软件里那三盏是同一套颜色。桌面图标、安装包、浏览器标签、右侧跟我说话的那只，全都换成新的了。",
+        "<b>两种品牌样式</b>：设置里多了「品牌样式」。Windows 那套是 Repy 旁边竖着三盏交通灯；Mac 那套把灯收起来，让 R、e、p、y 四个字母自己当灯——点撰写 R 变红、点复盘 e 变黄、点趋势 p 变绿、点设置 y 变蓝；弹窗一开四颗从 R 到 y 依次闪，保存和「请作者喝一杯咖啡」四颗一起闪。默认还是 Windows。",
+        "<b>星期几也该有颜色</b>：第一步那排星期标签，以前有安排一律浅绿；现在跟着那天练得最多的部位走——练腿的日子是蓝的、练背是绿的，哪天练哪儿一眼就看出来。",
+        "<b>小尺寸不再糊</b>：任务栏、标题栏那么小的地方，用的是脑袋特写，一眼能认出是我，不再是一团白点。",
+        "<b>RepyNeo 一起换</b>：小程序版本走到 V2.1.3h，机器人同步换新。"
+      ]
+    },
     {
       version:"V2.1.3",
       date:"2026.11.28",
@@ -13444,6 +15127,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
   setInterval(initializeDate, 60000);
 
   loadSettings();
+  applyBrandStyle();
   loadHiddenActions();
   ACTIONS = [
     ...BASE_ACTIONS.filter(action => !hiddenIds.has(action.id)),
@@ -13468,6 +15152,7 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
   syncPoolToggle();
   syncAiStrip();
   refreshDesktopInfo();
+  folderInit();
   syncSnapshot();
   syncNeoPanel();
   if (restored) showToast("已恢复上次未完成的编排");
@@ -13485,13 +15170,22 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       if (btn) btn.setAttribute("aria-expanded", String(!closed));
       try { localStorage.setItem(RB_KEY, closed ? "1" : "0"); } catch (err) {}
       if (typeof snapDayThumb === "function") snapDayThumb();
+      if (typeof syncTodayCta === "function") syncTodayCta();
     };
-    let rbClosed = false;
-    try { rbClosed = localStorage.getItem(RB_KEY) === "1"; } catch (err) {}
+    /* 默认收起：主内容拿到整条宽度。用户手动开过之后就记住那个选择 */
+    let rbClosed = true;
+    try {
+      const stored = localStorage.getItem(RB_KEY);
+      rbClosed = stored === null ? true : stored === "1";
+    } catch (err) {}
     setRightbar(rbClosed);
 
     const toggle = document.getElementById("calToggle");
-    if (toggle) toggle.addEventListener("click", () => setRightbar(!document.body.classList.contains("rb-closed")));
+    if (toggle) toggle.addEventListener("click", () => {
+      /* 日历按钮在侧栏常驻；在复盘 / 趋势 / 设置页点它，先回撰写页再拉开 */
+      if (document.body.classList.contains("rb-hidden")) showPage("generator");
+      setRightbar(!document.body.classList.contains("rb-closed"));
+    });
     const rbClose = document.getElementById("rbClose");
     if (rbClose) rbClose.addEventListener("click", () => setRightbar(true));
 
@@ -13524,6 +15218,12 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       bot.setAttribute("tabindex", "0");
       bot.setAttribute("title", "点我，换一句");
       const nextLine = () => {
+        /* 说明面板收着的时候，点机器人先把面板叫出来 */
+        const talkEl = document.getElementById("repyTalk");
+        if (talkEl && talkEl.hidden){
+          setTalkOpen(true, 0);
+          return;
+        }
         const chatPaneEl = document.querySelector(".bubble-pane.is-chat");
         /* 照片占着气泡时，点一下先让闲聊的话回来，之后每点一次换一句 */
         if (chatPaneEl && chatPaneEl.classList.contains("has-photo") && !chatPaneEl.classList.contains("show-text")) {
@@ -13591,6 +15291,12 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     tabs.forEach(tab => tab.addEventListener("click", () => {
       showBubble(Number(tab.dataset.bubble) || 0, true);
     }));
+    /* 今日条把说明面板收起来以后，展开的那一刻要重新量高度，否则气泡是空的 */
+    window.addEventListener("repy:talk", event => {
+      measurePanes();
+      const index = Number(event.detail);
+      showBubble(Number.isFinite(index) && index > 0 ? index : 0, true);
+    });
     if (panes.length) {
       measurePanes();
       showBubble(0, true);
@@ -14432,6 +16138,14 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
     });
   }
 
+  if ($("setPhotoSlim")) $("setPhotoSlim").addEventListener("click", openPhotoSlim);
+  if ($("photoSlimClose")) $("photoSlimClose").addEventListener("click", closePhotoSlim);
+  if ($("photoSlimCancel")) $("photoSlimCancel").addEventListener("click", closePhotoSlim);
+  if ($("photoSlimChoices")) $("photoSlimChoices").addEventListener("click", event => {
+    const btn = event.target.closest("[data-slim]");
+    if (!btn || photoSlimBusy) return;
+    runPhotoSlim(Number(btn.dataset.slim));
+  });
   $("setImport").addEventListener("click", openImport);
   $("importClose").addEventListener("click", closeImport);
   $("importCancel").addEventListener("click", closeImport);
@@ -14970,7 +16684,10 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       try { tx = db.transaction([PHOTO_META_STORE, PHOTO_BLOB_STORE], "readwrite"); } catch (err) { return resolve(false); }
       tx.objectStore(PHOTO_META_STORE).put(meta);
       tx.objectStore(PHOTO_BLOB_STORE).put({ id:meta.id, data });
-      tx.oncomplete = () => resolve(true);
+      tx.oncomplete = () => {
+        resolve(true);
+        folderPhotoSync(meta, data);   /* 设了记录文件夹就顺手写一份过去 */
+      };
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
     }));
@@ -14983,7 +16700,10 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       try { tx = db.transaction([PHOTO_META_STORE, PHOTO_BLOB_STORE], "readwrite"); } catch (err) { return resolve(false); }
       tx.objectStore(PHOTO_META_STORE).delete(id);
       tx.objectStore(PHOTO_BLOB_STORE).delete(id);
-      tx.oncomplete = () => resolve(true);
+      tx.oncomplete = () => {
+        resolve(true);
+        folderPhotoRemove(id);
+      };
       tx.onerror = () => resolve(false);
     }));
   }
@@ -15063,6 +16783,112 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       };
       img.src = url;
     });
+  }
+
+  /* ---------- 身材照瘦身：整批把原图压小 ----------
+     记录文件夹放进网盘以后，几百张 1600 长边的原图会把同步拖得很慢。
+     按档位重压一遍，覆盖原图和缩略图；压不小就不动，宁可不省也别把图弄糊。 */
+  let photoBytesCache = -1;
+  let photoBytesCount = -1;
+  let photoSlimBusy = false;
+
+  function photoAllBytes(){
+    return photoDbOpen().then(db => new Promise(resolve => {
+      if (!db) return resolve(0);
+      let tx;
+      try { tx = db.transaction(PHOTO_BLOB_STORE, "readonly"); } catch (err) { return resolve(0); }
+      let total = 0;
+      const req = tx.objectStore(PHOTO_BLOB_STORE).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const data = cursor.value && cursor.value.data ? String(cursor.value.data) : "";
+        total += data.length * 0.75;   /* base64 大约是原文的 4/3，乘 0.75 还原字节数 */
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve(Math.round(total));
+      tx.onerror = () => resolve(Math.round(total));
+    }));
+  }
+
+  function renderPhotoSizeRow(){
+    const node = $("setPhotoSize");
+    if (!node) return;
+    const count = photoMeta.length;
+    if (!count){ node.textContent = "还没有身材照"; return; }
+    if (photoBytesCache < 0 || photoBytesCount !== count){
+      node.textContent = `${count} 张 · 正在算占用…`;
+      photoBytesCount = count;
+      photoAllBytes().then(bytes => {
+        photoBytesCache = bytes;
+        renderPhotoSizeRow();
+      }).catch(() => {});
+      return;
+    }
+    node.textContent = `${count} 张 · ${folderSizeText(photoBytesCache)}`;
+  }
+
+  function openPhotoSlim(){
+    if (!photoMeta.length){ showToast("还没有身材照"); return; }
+    const text = $("photoSlimText");
+    if (text){
+      const size = photoBytesCache >= 0 ? `，现在 ${folderSizeText(photoBytesCache)}` : "";
+      text.innerHTML = `一共 <b>${photoMeta.length}</b> 张身材照${size}。挑一个档位，我按新尺寸把原图重压一遍。`;
+    }
+    $("photoSlimModal").hidden = false;
+  }
+
+  function closePhotoSlim(){
+    const modal = $("photoSlimModal");
+    if (modal) modal.hidden = true;
+  }
+
+  async function runPhotoSlim(maxLong){
+    if (photoSlimBusy) return;
+    const list = photoMeta.slice();
+    if (!list.length) return;
+    photoSlimBusy = true;
+    const before = photoBytesCache >= 0 ? photoBytesCache : 0;
+    const label = $("photoSlimText");
+    let done = 0;
+    let touched = 0;
+    for (const meta of list){
+      const data = await photoFull(meta.id);
+      const long = Math.max(Number(meta.w) || 0, Number(meta.h) || 0);
+      if (data && long > maxLong){
+        try {
+          const out = await photoShrink(data, maxLong, maxLong >= 900 ? 0.82 : 0.78);
+          /* 只收真省地方的：省不到 8% 就别拿画质去换 */
+          if (out && out.data && out.data.length < data.length * 0.92){
+            const thumb = maxLong <= PHOTO_THUMB_LONG
+              ? out
+              : await photoShrink(out.data, PHOTO_THUMB_LONG, 0.74);
+            const next = Object.assign({}, meta, { w: out.w, h: out.h, thumb: thumb.data });
+            const ok = await photoPut(next, out.data);
+            if (ok){
+              const hit = photoMeta.find(item => item.id === meta.id);
+              if (hit){ hit.w = out.w; hit.h = out.h; hit.thumb = thumb.data; }
+              touched += 1;
+            }
+          }
+        } catch (err) {}
+      }
+      done += 1;
+      if (label) label.innerHTML = `正在压 <b>${done}</b> / ${list.length}……`;
+    }
+    photoSlimBusy = false;
+    photoBytesCache = -1;
+    photoBytesCount = -1;
+    const after = await photoAllBytes();
+    photoBytesCache = after;
+    photoBytesCount = photoMeta.length;
+    renderPhotoSizeRow();
+    renderDayPhotos();
+    refreshBubblePhoto();
+    closePhotoSlim();
+    if (!touched){ showToast("这些照片已经够小了，没动"); return; }
+    const saved = before > 0 ? Math.max(0, before - after) : 0;
+    showToast(`压好了 ${touched} 张${saved ? `，省下 ${folderSizeText(saved)}` : ""}`);
   }
 
   /* ---------- 复盘：当日身材照 ---------- */
@@ -15579,6 +17405,20 @@ body.is-lamp-all .side-lamps .side-lamp.is-green{--lamp:#37a06b;--lamp-ring:rgba
       persistSettings();
       refreshBubblePhoto();
       showToast(settings.bubblePhoto ? "气泡里会带上最近一张身材照" : "气泡里不再显示身材照");
+    });
+  }
+
+  /* ---------- 设置里的品牌样式：Windows / Mac 二选一 ---------- */
+  if ($("setBrandSeg")) {
+    $("setBrandSeg").addEventListener("click", event => {
+      const btn = event.target.closest(".brand-opt");
+      if (!btn) return;
+      const next = btn.dataset.brand === "mac" ? "mac" : "windows";
+      if (settings.brandStyle === next) return;
+      settings.brandStyle = next;
+      persistSettings();
+      applyBrandStyle();
+      showToast(next === "mac" ? "换成 Mac 样式：四个字母自己当灯" : "换成 Windows 样式：Repy 旁边三盏交通灯");
     });
   }
 

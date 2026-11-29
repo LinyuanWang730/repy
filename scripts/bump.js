@@ -65,6 +65,8 @@ patch("package.json", [
 
 patch("update.json", [
   ["version", new RegExp(`"version"\\s*:\\s*"${c}"`), `"version": "${n}"`],
+  // 检查更新要拉的安装包直链，文件名带版本号，跟着一起换，否则 Release 改名后就 404
+  ["installer", new RegExp(`Repy-Setup-${c}\\.exe`), `Repy-Setup-${n}.exe`],
 ]);
 
 patch("src/index.html", [
@@ -90,6 +92,9 @@ if (!changes.length) {
 console.log(`${dry ? "（预览，未写盘）" : ""}${cur} → ${next}\n`);
 changes.forEach((line, i) => console.log(`${String(i + 1).padStart(2)}. ${line}`));
 console.log(`
-还剩两件手动的：
+发一版还要做（漏一步就会把上一版的包当成新版发出去）：
   · update.json 的 notes 写一句这个版本改了什么
-  · README 的版本相关示例（dist 文件名等）按需更新`);
+  · npm run build 之后必须跑 python scripts/pack-release.py 重新生成 dist/release/
+  · 上传前用 PowerShell 核对 dist/release/*.exe 的 ProductVersion 是不是新版本号
+  · 仓库 download/ 与 Release 附件的文件名一起带上新版本号
+  · README 的版本相关示例按需更新`);

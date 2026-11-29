@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""把 dist 里的安装包整理成 GitHub Release 要用的固定文件名。
+"""把 dist 里的安装包整理成三个固定名字，放在 dist/release/。
 
-为什么要改名：落地页的下载按钮写的是
-    https://github.com/<用户名>/repy-downloads/releases/latest/download/Repy-Setup.exe
-靠的是 releases/latest 这个"永远指向最新一版"的路径。只有文件名固定，
-下个版本发布后旧链接才不会 404。electron-builder 出的包带版本号
-（Repy-2.1.2-Setup.exe），所以这里统一复制成不带版本号的名字。
+electron-builder 出的包自带版本号（Repy-2.1.3-Setup.exe 之类），这里统一
+复制成 Repy-Setup.exe / Repy-Portable.exe / Repy-Portable.zip 这三个定名，
+方便后续脚本按固定名字找文件。
 
-产出在 dist/release/，把里面三个文件整个拖进 GitHub Release 的附件框就行。
+注意：定名只是中间产物。真正上传到仓库 download/ 和 GitHub Release 时，
+文件名要带上版本号（如 Repy-Setup-2.1.3.exe），让下载下来的人一眼看出是哪一版。
+网页链接由 scripts/sync-site.js 跟着版本自动换，详见 docs/发布网站.md。
 
 用法：python scripts/pack-release.py
 """
@@ -76,10 +76,13 @@ def main():
         print("\n一个文件都没生成，检查 dist/ 里有没有 V%s 的安装包。" % version)
         return
 
-    print("\n产出目录：dist/release/")
-    print("下一步：打开 GitHub 仓库 → Releases → Create a new release")
-    print("  Tag 填 v%s，把这 %d 个文件拖进附件框，Publish。" % (version, len(made)))
-    print("  文件名不要改，落地页的下载链接就是按这几个名字写的。")
+    print("\n产出目录：dist/release/（V%s，共 %d 个文件）" % (version, len(made)))
+    print("下一步见 docs/发布网站.md：")
+    print("  1. 三个文件复制成带版本号的名字，推到 Gitee / GitHub 仓库 download/")
+    print("  2. GitHub Release 附件也换成同名的带版本号文件，Tag v%s" % version)
+    print("  3. npm run site:deploy")
+    print("⚠ 打包完 2.1.3 却忘了跑这个脚本，dist/release/ 里会一直是上一版的包——")
+    print("  上传前务必用 PowerShell 核对 ProductVersion，别只看文件名。")
 
 
 if __name__ == "__main__":

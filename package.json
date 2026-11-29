@@ -1,6 +1,6 @@
 {
   "name": "fitness-log-generator",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "description": "Repy - 撰写与复盘，训练记录桌面版",
   "main": "main.js",
   "author": "源子",

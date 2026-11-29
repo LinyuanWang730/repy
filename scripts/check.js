@@ -34,7 +34,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 ipcMain.handle("app:info", () => ({
   ok: true,
-  version: "2.1.3",
+  version: "2.1.4",
   isPackaged: false,
   dataDir: PROFILE,
   snapshotPath: path.join(PROFILE, "agent-snapshot.json"),
@@ -43,7 +43,7 @@ ipcMain.handle("app:info", () => ({
 }));
 ipcMain.handle("app:copy", () => true);
 ipcMain.handle("app:openDataDir", () => ({ ok: true }));
-ipcMain.handle("app:checkUpdate", () => ({ ok: true, status: "latest", current: "2.1.3", message: "已经是最新版 V2.1.3。" }));
+ipcMain.handle("app:checkUpdate", () => ({ ok: true, status: "latest", current: "2.1.4", message: "已经是最新版 V2.1.4。" }));
 ipcMain.handle("app:pickInstaller", () => ({ ok: false, canceled: true }));
 ipcMain.handle("app:saveLog", (event, payload) => {
   const text = ["REPORT", JSON.stringify(payload.state || {}, null, 2), "", ...(payload.logs || [])].join("\n");
@@ -51,10 +51,36 @@ ipcMain.handle("app:saveLog", (event, payload) => {
   fs.writeFileSync(file, text, "utf8");
   return { ok: true, path: file };
 });
-ipcMain.handle("app:shareSetup", () => ({ ok: true, path: "C:////check////Repy-2.1.3-Setup.exe", rebuilt: true, size: 79000000 }));
+ipcMain.handle("app:shareSetup", () => ({ ok: true, path: "C:////check////Repy-2.1.4-Setup.exe", rebuilt: true, size: 79000000 }));
 ipcMain.handle("app:uninstallInfo", () => ({ found: true, file: "C:\\check\\Uninstall Repy.exe", dataDir: PROFILE }));
 ipcMain.handle("app:uninstall", () => ({ ok: true, file: "C:\\check\\Uninstall.exe" }));
 ipcMain.on("data:snapshot", (event, payload) => snapshots.push(payload));
+
+/* 记录文件夹：自检里没有真文件夹，全部走「没设文件夹」这一支 */
+ipcMain.on("folder:boot", event => {
+  event.returnValue = { ok: true, mode: "local", keys: [] };
+});
+ipcMain.handle("folder:state", () => ({
+  ok: true, configured: false, dir: "", exists: false, hasData: false,
+  fallback: false, previousDir: "", canUndo: false, lastBackup: "",
+  stats: { records: 0, days: 0, actions: 0, photos: 0, savedAt: "", version: "" }
+}));
+ipcMain.handle("folder:pick", () => ({ ok: false, canceled: true }));
+ipcMain.handle("folder:read", () => ({ ok: false, reason: "empty", photos: [], stats: { records: 0, days: 0, actions: 0, photos: 0 } }));
+ipcMain.handle("folder:photos", () => []);
+ipcMain.handle("folder:save", () => ({ ok: true }));
+ipcMain.on("folder:saveNow", () => {});
+ipcMain.handle("folder:photoPut", () => ({ ok: true }));
+ipcMain.handle("folder:photoDrop", () => ({ ok: true }));
+ipcMain.handle("folder:backup", () => ({ ok: true, dir: "", photos: 0 }));
+ipcMain.handle("folder:writeData", () => ({ ok: true }));
+ipcMain.handle("folder:writePhoto", () => ({ ok: true }));
+ipcMain.handle("folder:copyPhotos", () => ({ ok: true, count: 0 }));
+ipcMain.handle("folder:wipe", () => ({ ok: true }));
+ipcMain.handle("folder:set", () => ({ ok: true }));
+ipcMain.handle("folder:undo", () => ({ ok: false, error: "没有可撤销的备份" }));
+ipcMain.handle("folder:detach", () => ({ ok: true }));
+ipcMain.handle("folder:open", () => ({ ok: true }));
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
@@ -136,6 +162,162 @@ app.whenReady().then(async () => {
   await run(`(() => { const m = document.getElementById('releaseModal'); if (!m.hidden) document.getElementById('releaseClose').click(); })()`);
   await wait(200);
   await shot(win, "01-generator");
+
+  // 今日条：首屏该看见的东西（说明面板默认收着，这里先量一遍）
+  report.todayStrip = await run(`(() => {
+    const strip = document.getElementById('repyHero').getBoundingClientRect();
+    const firstCard = document.getElementById('planPanel').getBoundingClientRect();
+    const talk = document.getElementById('repyTalk');
+    const start = document.getElementById('todayStart');
+    return {
+      height: Math.round(strip.height),
+      day: document.getElementById('todayDay').textContent.trim(),
+      plan: document.getElementById('todayPlan').textContent.trim(),
+      sub: document.getElementById('todaySub').textContent.trim(),
+      cta: start.textContent.trim(),
+      talkHidden: talk.hidden,
+      firstCardTop: Math.round(firstCard.top),
+      calClosed: document.body.classList.contains('rb-closed'),
+      calInSidebar: Boolean(document.querySelector('.sidebar #calToggle')),
+      calAfterSite: (() => {
+        const c = document.getElementById('calToggle'), s = document.getElementById('sideSite');
+        if (!c || !s) return null;
+        return c.getBoundingClientRect().top > s.getBoundingClientRect().top;
+      })(),
+      calBeforeGear: (() => {
+        const c = document.getElementById('calToggle'), g = document.querySelector('.side-gear');
+        if (!c || !g) return null;
+        return c.getBoundingClientRect().bottom <= g.getBoundingClientRect().top + 1;
+      })(),
+      calSameWidthAsGear: (() => {
+        const c = document.getElementById('calToggle'), g = document.querySelector('.side-gear');
+        if (!c || !g) return null;
+        return Math.abs(c.getBoundingClientRect().width - g.getBoundingClientRect().width) < 1;
+      })()
+    };
+  })()`);
+
+  // 首屏第二遍收尾：色条是否真的去掉了、动作池是否并进了第一步、版本号是否在字标上方
+  report.firstScreen = await run(`(() => {
+    const hero = getComputedStyle(document.getElementById('repyHero'));
+    const plan = getComputedStyle(document.getElementById('planPanel'));
+    const navs = [...document.querySelectorAll('.side-nav-btn[data-page]')];
+    return {
+      heroBorderBottom: hero.borderBottomWidth,
+      panelBorderTop: plan.borderTopWidth,
+      poolInsidePlan: Boolean(document.querySelector('#planPanel #poolPanel')),
+      poolIsPanel: document.getElementById('poolPanel').classList.contains('panel'),
+      versionInBrand: Boolean(document.querySelector('.side-brand #versionChip')),
+      versionAboveLogo: (() => {
+        const v = document.getElementById('versionChip');
+        const l = document.querySelector('.side-logo');
+        if (!v || !l) return null;
+        const a = v.getBoundingClientRect(), b = l.getBoundingClientRect();
+        return { above: a.bottom <= b.top + 2, leftAligned: Math.abs(a.left - b.left) < 6 };
+      })(),
+      navBg: navs.map(b => getComputedStyle(b).backgroundColor),
+      navColor: navs.map(b => getComputedStyle(b).color),
+      navBorderLeft: navs.map(b => getComputedStyle(b).borderLeftWidth),
+      cta: document.getElementById('todayStart').textContent.trim(),
+      poolLabel: document.querySelector('#poolToggle .pt-label').textContent.trim(),
+      bannerBorderLeft: getComputedStyle(document.getElementById('planBanner')).borderLeftWidth,
+      dayTabs: [...document.querySelectorAll('#dayTabs .day-tab')].map(t => ({
+        day: t.dataset.day,
+        plan: t.classList.contains("has-plan"),
+        tint: (t.style.getPropertyValue("--tab-color") || "").trim(),
+        color: getComputedStyle(t).color
+      })),
+      thumbTint: document.getElementById("dayThumb").style.getPropertyValue("--thumb-tint")
+    };
+  })()`);
+
+  // 品牌两套：Windows 三盏灯；Mac 去掉灯、Repy 四字母当灯（当前页那颗亮本色）
+  report.brandStyle = await run(`(() => {
+    const word = document.getElementById('sideWord');
+    const lamps = document.getElementById('sideLamps');
+    const letters = [...word.querySelectorAll('.lg')];
+    const read = () => ({
+      lamps: getComputedStyle(lamps).display,
+      size: Math.round(parseFloat(getComputedStyle(letters[0]).fontSize)),
+      width: Math.round(word.getBoundingClientRect().width),
+      colors: letters.map(el => getComputedStyle(el).color)
+    });
+    const win = read();
+    const page = document.body.dataset.activePage;
+    /* 弹窗开着时四字母在跑圈，color 随时在变；先摘掉这一层，量的才是「当前页常亮」。
+       字母自己有 .18s 的颜色过渡，量之前关掉，否则读到的是上一页的旧色 */
+    const party = document.body.classList.contains('is-lamp-party');
+    document.body.classList.remove('is-lamp-party');
+    letters.forEach(el => { el.style.transition = 'none'; });
+    document.body.classList.add('brand-mac');
+    document.body.dataset.activePage = 'generator';
+    const macWrite = read();
+    document.body.dataset.activePage = 'overview';
+    const macOverview = read();
+    document.body.dataset.activePage = 'trend';
+    const macTrend = read();
+    document.body.dataset.activePage = 'settings';
+    const macSettings = read();
+    document.body.classList.remove('brand-mac');
+    document.body.dataset.activePage = page;
+    letters.forEach(el => { el.style.transition = ''; });
+    if (party) document.body.classList.add('is-lamp-party');
+    return { win, macWrite, macOverview, macTrend, macSettings };
+  })()`);
+
+  // 星期标签点开有安排的一天：字、滑块、说明条左边框三处都该跟着部位色
+  report.dayTint = await run(`(() => {
+    const tabs = document.getElementById('dayTabs');
+    const target = [...tabs.querySelectorAll('.day-tab')].find(t => t.classList.contains('has-plan'));
+    if (!target) return null;
+    const back = tabs.querySelector('.day-tab.active');
+    target.click();
+    const out = {
+      day: target.dataset.day,
+      color: (target.style.getPropertyValue('--tab-color') || '').trim(),
+      thumb: document.getElementById('dayThumb').style.getPropertyValue('--thumb-tint'),
+      bannerLeft: getComputedStyle(document.getElementById('planBanner')).borderLeftWidth
+    };
+    if (back) back.click();
+    return out;
+  })()`);
+
+  // Mac 四字母的两种闪法：弹窗依次（0 / .3 / .6 / .9），保存与咖啡同时
+  report.brandBlink = await run(`(() => {
+    const letters = [...document.querySelectorAll('#sideWord .lg')];
+    const name = el => getComputedStyle(el).animationName;
+    const body = document.body;
+    body.classList.add('brand-mac', 'is-lamp-party');
+    const step = letters.map(el => name(el) + ' ' + getComputedStyle(el).animationDelay + ' ' + getComputedStyle(el).animationDuration);
+    body.classList.remove('is-lamp-party');
+    body.classList.add('is-lamp-all');
+    const all = letters.map(el => name(el) + ' ' + getComputedStyle(el).animationDuration + ' ' + getComputedStyle(el).animationDelay);
+    body.classList.remove('is-lamp-all', 'brand-mac');
+    return { step, all };
+  })()`);
+
+  // hero 右上那颗按钮 = 日历开关：点一下开、再点一下关，文案跟着换
+  report.calCta = await run(`(() => {
+    const btn = document.getElementById('todayStart');
+    const before = btn.textContent.trim();
+    btn.click();
+    const opened = !document.body.classList.contains('rb-closed');
+    const mid = btn.textContent.trim();
+    document.getElementById('calToggle').click();
+    const back = btn.textContent.trim();
+    return { before, opened, mid, back, closed: document.body.classList.contains('rb-closed') };
+  })()`);
+  await wait(400);
+
+  // 说明面板默认收起：点「打开气泡」展开，后面的气泡断言才有东西可看
+  await run(`document.getElementById('todayHelp').click();`);
+  await wait(500);
+  report.talkOpen = await run(`(() => ({
+    hidden: document.getElementById('repyTalk').hidden,
+    expanded: document.getElementById('todayHelp').getAttribute('aria-expanded'),
+    label: document.getElementById('todayHelp').textContent.trim(),
+    stageHeight: Math.round(document.getElementById('bubbleStage').getBoundingClientRect().height)
+  }))()`);
 
   // 气泡：三步 + 第二步下面的 plus 行；新版本屏的标题与三条
   report.bubble211 = await run(`(() => ({
@@ -229,7 +411,7 @@ app.whenReady().then(async () => {
   report.addBtn = await run(`(() => {
     const btn = document.getElementById('addActionBtn');
     const b = btn.getBoundingClientRect();
-    const head = document.querySelector('.pool-head').getBoundingClientRect();
+    const row = document.querySelector('.pool-actions').getBoundingClientRect();
     const openBefore = document.getElementById('poolDrawer').open;
     btn.click();
     const openAfter = document.getElementById('poolDrawer').open;
@@ -237,9 +419,9 @@ app.whenReady().then(async () => {
     document.getElementById('addActionCancel').click();
     return {
       btnW: Math.round(b.width),
-      headW: Math.round(head.width),
-      small: b.width < head.width / 3,
-      inHeader: b.top >= head.top - 1 && b.bottom <= head.bottom + 1,
+      rowW: Math.round(row.width),
+      small: b.width < 170,
+      inActions: b.top >= row.top - 1 && b.bottom <= row.bottom + 1,
       drawerStays: openBefore === openAfter,
       modal
     };
@@ -716,13 +898,12 @@ app.whenReady().then(async () => {
 
   report.floatBatch = await run(`(() => {
     const cs = sel => getComputedStyle(document.querySelector(sel));
-    const ft = document.getElementById('floatTools');
     return {
       kickerGone: !document.querySelector('.bubble-kicker'),
       bubbleTitle: document.querySelector('[data-pane="1"] .bubble-hi').textContent,
-      floatWidth: Math.round(ft.getBoundingClientRect().width),
-      floatJustify: cs('.float-tools').justifyContent,
-      floatPosition: cs('.float-tools').position,
+      calWidth: Math.round(document.getElementById('calToggle').getBoundingClientRect().width),
+      calHeight: Math.round(document.getElementById('calToggle').getBoundingClientRect().height),
+      calMarginTop: cs('#calToggle').marginTop,
       panelTop: cs('.panel').borderTopWidth,
       panelLeft: cs('.panel').borderLeftWidth,
       sidebarRight: cs('.sidebar').borderRightWidth,
@@ -739,8 +920,8 @@ app.whenReady().then(async () => {
       stripGone: !document.querySelector('.status-strip'),
       taglineGone: !document.querySelector('.side-tagline'),
       logoColor: cs('.side-logo').color,
-      floatVisibleOnGenerator: !document.getElementById('floatTools').hidden,
-      floatPosition: cs('.float-tools').position,
+      calInSidebar: Boolean(document.querySelector('.sidebar #calToggle')),
+      calButtonText: (document.getElementById('calToggle').textContent || '').trim(),
       statLeft: cs('.ov-stat').borderLeftWidth,
       statTop: cs('.ov-stat').borderTopWidth,
       statRadius: cs('.ov-stat').borderTopLeftRadius,
@@ -890,7 +1071,7 @@ app.whenReady().then(async () => {
     records: document.querySelectorAll('.rec-block').length,
     aiStrip: !document.getElementById('aiStrip').hidden,
     editables: [...document.querySelectorAll('.ov-stat.is-edit')].map(el => el.id),
-    floatHiddenOnOverview: document.getElementById('floatTools').hidden
+    calButtonStays: Boolean(document.getElementById('calToggle'))
   })`);
 
   // 复盘 / 趋势新增的入口：小记、体重围度、看趋势、目标、时间范围与部位筛选
@@ -2066,6 +2247,8 @@ app.whenReady().then(async () => {
   })()`);
 
   report.runErrors = runErrors;
+  /* 报告同时落一份文件：Windows 上 console.log 偶尔会被截掉，看文件最稳 */
+  try { fs.writeFileSync(path.join(OUT, "check-report.json"), JSON.stringify(report, null, 2), "utf8"); } catch (_) {}
   console.log("\n===REPORT===\n" + JSON.stringify(report, null, 2));
   console.log("\n===LOGS===\n" + logs.join("\n"));
 

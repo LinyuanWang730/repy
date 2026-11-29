@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const http = require("http");
 const https = require("https");
+const os = require("os");
 const { spawn } = require("child_process");
 
 const isDev = !app.isPackaged;
@@ -61,6 +62,398 @@ function saveSnapshot(payload) {
   } catch (err) {
     console.warn("snapshot write failed:", err.message);
   }
+}
+
+/* ---------------- 记录文件夹：真身可以住在一个普通文件夹里 ----------------
+   切到某个文件夹以后，记录的真身就是那个文件夹里的 repy-records.json，
+   localStorage 退成缓存：每次启动由 preload 先把文件夹读进 localStorage，
+   之后每次保存再写回去。身材照放 photos/ 下，一张一个文件，另有一份 index.json 记日期和缩略图。
+   配置写在应用数据目录的 folder-config.json 里——文件夹被删了也还知道原来指的是哪儿。 */
+
+const FOLDER_CONFIG_FILE = "folder-config.json";
+const FOLDER_DATA_FILE = "repy-records.json";
+const FOLDER_PHOTO_DIR = "photos";
+const FOLDER_PHOTO_INDEX = "index.json";
+const FOLDER_BACKUP_DIR = "backups";
+const FOLDER_SCHEMA = 1;
+
+/* 全量数据键：切换文件夹、启动比对都认这一份清单 */
+const DATA_KEYS = [
+  "fitness-log-v1",
+  "fitness-log-records-v2",
+  "fitness-log-custom-actions-v1",
+  "fitness-log-week-plan-v1",
+  "fitness-log-settings-v1",
+  "fitness-log-hidden-actions-v1",
+  "fitness-log-chat-lines-v1",
+  "fitness-log-backfill-v1",
+  "fitness-log-trend-v1",
+  "fitness-log-day-notes-v1",
+  "fitness-log-body-v1",
+  "fitness-log-trend-prefs-v1",
+  "overview-ai-strip-hidden-v1",
+  "release-seen-version",
+  "repy-rightbar-closed-v1",
+  "repy-backfill-no-prompt-v1"
+];
+
+let lastPickedDir = "";
+
+/* 双机共用一个文件夹时的「谁最后写的」：
+   folderSeenAt —— 启动时在文件里看到的时间；
+   lastWrittenAt —— 我们刚刚自己写出去的时间。
+   只有这两个都不认识的时间戳 + 别的主机名，才算「另一台机器动过」。 */
+let folderSeenAt = "";
+let lastWrittenAt = "";
+let lastConflictSig = "";
+
+function normalizeDir(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  try { return path.resolve(text); } catch (err) { return text; }
+}
+
+function folderConfigPath() {
+  return path.join(app.getPath("userData"), FOLDER_CONFIG_FILE);
+}
+
+function readFolderConfig() {
+  try {
+    const data = JSON.parse(fs.readFileSync(folderConfigPath(), "utf8"));
+    return data && typeof data === "object" ? data : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function writeFolderConfig(patch) {
+  const next = Object.assign({}, readFolderConfig(), patch || {});
+  try {
+    fs.mkdirSync(app.getPath("userData"), { recursive: true });
+    atomicWrite(folderConfigPath(), JSON.stringify(next, null, 2));
+  } catch (err) {
+    mlog("folder:error", "config " + err.message);
+  }
+  return next;
+}
+
+/* 只往已经存在的目录里落盘：文件夹被挪走、U 盘拔了的时候，
+   绝不能靠 mkdir 把它「变」回来，否则用户搬走的那个文件夹会凭空复活，数据一分为二。 */
+function atomicWrite(file, text) {
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, text, "utf8");
+  fs.renameSync(tmp, file);
+}
+
+function folderDataPath(dir) {
+  return path.join(dir, FOLDER_DATA_FILE);
+}
+
+function folderPhotoRoot(dir) {
+  return path.join(dir, FOLDER_PHOTO_DIR);
+}
+
+function photoDataPath(dir, id) {
+  return path.join(folderPhotoRoot(dir), encodeURIComponent(String(id)) + ".json");
+}
+
+function backupRoot() {
+  return path.join(app.getPath("userData"), FOLDER_BACKUP_DIR);
+}
+
+/* 渲染层只能往这三类地方写：当前记录文件夹、刚选过的那个文件夹、备份目录 */
+function allowDir(dir) {
+  const target = normalizeDir(dir);
+  if (!target) return false;
+  const cfg = readFolderConfig();
+  if (target === normalizeDir(cfg.recordsDir)) return true;
+  if (lastPickedDir && target === lastPickedDir) return true;
+  const root = backupRoot();
+  return target === root || target.startsWith(root + path.sep);
+}
+
+function readFolderData(dir) {
+  try {
+    const file = folderDataPath(dir);
+    if (!fs.existsSync(file)) return null;
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!data || typeof data !== "object") return null;
+    if (!data.data || typeof data.data !== "object") return null;
+    return data;
+  } catch (err) {
+    mlog("folder:error", "read " + err.message);
+    return null;
+  }
+}
+
+function readPhotoIndex(dir) {
+  try {
+    const file = path.join(folderPhotoRoot(dir), FOLDER_PHOTO_INDEX);
+    if (!fs.existsSync(file)) return [];
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    return Array.isArray(data && data.photos) ? data.photos.filter(item => item && item.id) : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function writePhotoIndex(dir, photos) {
+  const list = photos.slice().sort((a, b) => {
+    const left = String(a.date || "");
+    const right = String(b.date || "");
+    if (left !== right) return left < right ? -1 : 1;
+    return (Number(a.ts) || 0) - (Number(b.ts) || 0);
+  });
+  fs.mkdirSync(folderPhotoRoot(dir), { recursive: true });
+  atomicWrite(path.join(folderPhotoRoot(dir), FOLDER_PHOTO_INDEX), JSON.stringify({ photos: list }, null, 0));
+}
+
+/* 文件夹占多大：数据文件 + photos/ 里的全部 json。
+   不算目录本身的开销，只给用户一个「大概几百 MB」的量级感 */
+function folderBytes(dir) {
+  let total = 0;
+  try {
+    const file = folderDataPath(dir);
+    if (fs.existsSync(file)) total += fs.statSync(file).size;
+  } catch (err) {}
+  try {
+    const root = folderPhotoRoot(dir);
+    if (fs.existsSync(root)) {
+      for (const name of fs.readdirSync(root)) {
+        try { total += fs.statSync(path.join(root, name)).size; } catch (err) {}
+      }
+    }
+  } catch (err) {}
+  return total;
+}
+
+function photoBytes(dir) {
+  let total = 0;
+  try {
+    const root = folderPhotoRoot(dir);
+    if (fs.existsSync(root)) {
+      for (const name of fs.readdirSync(root)) {
+        if (!/\.json$/i.test(name) || name === FOLDER_PHOTO_INDEX) continue;
+        try { total += fs.statSync(path.join(root, name)).size; } catch (err) {}
+      }
+    }
+  } catch (err) {}
+  return total;
+}
+
+function folderStats(dir) {
+  const data = readFolderData(dir);
+  const photos = readPhotoIndex(dir);
+  let records = 0;
+  let days = 0;
+  let actions = 0;
+  if (data) {
+    try {
+      const db = JSON.parse(data.data["fitness-log-records-v2"] || "{}");
+      Object.keys(db || {}).forEach(day => {
+        const list = Array.isArray(db[day]) ? db[day] : [];
+        if (list.length) {
+          days += 1;
+          records += list.length;
+        }
+      });
+    } catch (err) {}
+    try {
+      const list = JSON.parse(data.data["fitness-log-custom-actions-v1"] || "[]");
+      actions = Array.isArray(list) ? list.length : 0;
+    } catch (err) {}
+  }
+  return {
+    records,
+    days,
+    actions,
+    photos: photos.length,
+    bytes: folderBytes(dir),
+    photoBytes: photoBytes(dir),
+    device: data ? String(data.device || "") : "",
+    savedAt: data ? String(data.savedAt || "") : "",
+    version: data ? String(data.version || "") : ""
+  };
+}
+
+/* 备份只留最近 10 份：照片占地方，攒多了会把盘吃满 */
+function pruneBackups(keep) {
+  try {
+    const root = backupRoot();
+    if (!fs.existsSync(root)) return;
+    const dirs = fs.readdirSync(root, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => {
+        let time = 0;
+        try { time = fs.statSync(path.join(root, entry.name)).mtimeMs; } catch (err) {}
+        return { name: entry.name, time };
+      })
+      .sort((a, b) => b.time - a.time);
+    dirs.slice(keep).forEach(entry => {
+      try { fs.rmSync(path.join(root, entry.name), { recursive: true, force: true }); } catch (err) {}
+    });
+  } catch (err) {}
+}
+
+function makeBackupDir() {
+  const name = stamp().replace(/[: ]/g, "-");
+  let dir = path.join(backupRoot(), name);
+  let index = 1;
+  while (fs.existsSync(dir)) {
+    index += 1;
+    dir = path.join(backupRoot(), name + "-" + index);
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  pruneBackups(10);
+  return dir;
+}
+
+function copyPhotoFiles(from, to, skipExisting) {
+  const src = folderPhotoRoot(from);
+  if (!fs.existsSync(src)) return 0;
+  let count = 0;
+  try {
+    for (const name of fs.readdirSync(src)) {
+      if (!/\.json$/i.test(name) || name === FOLDER_PHOTO_INDEX) continue;
+      const dest = path.join(folderPhotoRoot(to), name);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      if (skipExisting && fs.existsSync(dest)) continue;
+      fs.copyFileSync(path.join(src, name), dest);
+      count += 1;
+    }
+    const sourceIndex = readPhotoIndex(from);
+    if (sourceIndex.length) {
+      if (skipExisting) {
+        const existing = readPhotoIndex(to);
+        const seen = new Set(existing.map(item => item.id));
+        const added = sourceIndex.filter(item => !seen.has(item.id));
+        if (added.length) writePhotoIndex(to, existing.concat(added));
+      } else {
+        writePhotoIndex(to, sourceIndex);
+      }
+    }
+  } catch (err) {
+    mlog("folder:error", "copy photos " + err.message);
+  }
+  return count;
+}
+
+function writeFolderPayload(dir, raw) {
+  if (!dir) return false;
+  if (!fs.existsSync(dir)) return false;   /* 文件夹不在了就认输，别凭空造一个出来 */
+  try {
+    const savedAt = new Date().toISOString();
+    atomicWrite(folderDataPath(dir), JSON.stringify({
+      app: "repy",
+      kind: "records-folder",
+      schema: FOLDER_SCHEMA,
+      version: app.getVersion(),
+      device: os.hostname(),
+      savedAt,
+      data: raw || {}
+    }, null, 2));
+    /* 记下「这一笔是我们自己写的」，下次写之前就知道文件有没有被别人动过 */
+    if (normalizeDir(readFolderConfig().recordsDir) === normalizeDir(dir)) lastWrittenAt = savedAt;
+    return true;
+  } catch (err) {
+    mlog("folder:error", "write " + err.message);
+    return false;
+  }
+}
+
+function writeFolderPhoto(dir, meta, data) {
+  if (!dir || !meta || !meta.id || !data) return false;
+  if (!fs.existsSync(dir)) return false;
+  try {
+    fs.mkdirSync(folderPhotoRoot(dir), { recursive: true });
+    atomicWrite(photoDataPath(dir, meta.id), JSON.stringify({ data: String(data) }));
+    const index = readPhotoIndex(dir).filter(item => item.id !== meta.id);
+    index.push(meta);
+    writePhotoIndex(dir, index);
+    return true;
+  } catch (err) {
+    mlog("folder:error", "photo write " + err.message);
+    return false;
+  }
+}
+
+function dropFolderPhoto(dir, id) {
+  if (!dir || !id) return false;
+  try {
+    fs.rmSync(photoDataPath(dir, id), { force: true });
+    writePhotoIndex(dir, readPhotoIndex(dir).filter(item => item.id !== id));
+    return true;
+  } catch (err) {
+    mlog("folder:error", "photo drop " + err.message);
+    return false;
+  }
+}
+
+/* 只读文件头（设备名 / 时间 / 版本），不把整份 data 解析出来给外部 */
+function folderHeader(dir) {
+  try {
+    const file = folderDataPath(dir);
+    if (!fs.existsSync(file)) return null;
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!data || typeof data !== "object") return null;
+    return {
+      device: String(data.device || ""),
+      savedAt: String(data.savedAt || ""),
+      version: String(data.version || "")
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+/* 文件夹放网盘、两台机器先后用同一份，最容易出的事故是：
+   A 还开着窗口（内存里是早上的数据）→ B 写了晚上的 → A 一保存，把 B 的全盖掉。
+   所以每次写之前先看一眼文件头：时间不是我们认识的那个、又不是本机写的，就判定别人动过。 */
+function detectForeignWrite(dir) {
+  const head = folderHeader(dir);
+  if (!head || !head.savedAt) return null;
+  if (head.savedAt === folderSeenAt || head.savedAt === lastWrittenAt) return null;
+  if (head.device === os.hostname()) return null;
+  return { device: head.device || "另一台电脑", savedAt: head.savedAt };
+}
+
+/* 冲突时先把别人那份原样存进备份，再写本机的——任何一方都不许丢 */
+function stashForeign(dir, info) {
+  const sig = info.device + "|" + info.savedAt;
+  if (sig === lastConflictSig) return { dir: "", repeated: true };
+  lastConflictSig = sig;
+  try {
+    const target = makeBackupDir();
+    const file = folderDataPath(dir);
+    if (fs.existsSync(file)) fs.copyFileSync(file, folderDataPath(target));
+    mlog("folder", `conflict device=${info.device} at=${info.savedAt} -> ${target}`);
+    return { dir: target, repeated: false };
+  } catch (err) {
+    mlog("folder:error", "stash " + err.message);
+    return { dir: "", repeated: false };
+  }
+}
+
+function folderStatePayload() {
+  const cfg = readFolderConfig();
+  const dir = normalizeDir(cfg.recordsDir);
+  const exists = dir ? fs.existsSync(dir) : false;
+  const hasData = exists ? Boolean(readFolderData(dir)) : false;
+  return {
+    ok: true,
+    configured: Boolean(dir),
+    dir,
+    exists,
+    hasData,
+    host: os.hostname(),          /* 本机叫什么：跟文件里的 device 一比就知道是谁写的 */
+    fallback: Boolean(cfg.fallback),
+    previousDir: normalizeDir(cfg.previousDir),
+    canUndo: Boolean(cfg.lastBackup) && fs.existsSync(String(cfg.lastBackup || "")),
+    lastBackup: String(cfg.lastBackup || ""),
+    stats: exists && hasData
+      ? folderStats(dir)
+      : { records: 0, days: 0, actions: 0, photos: 0, bytes: 0, photoBytes: 0, device: "", savedAt: "", version: "" }
+  };
 }
 
 /* ---------------- 本地只读接口（给 AI agent 用） ---------------- */
@@ -384,6 +777,240 @@ function watchSource() {
 /* ---------------- IPC ---------------- */
 
 ipcMain.on("data:snapshot", (event, payload) => saveSnapshot(payload));
+
+/* 启动时同步交付：preload 在页面脚本之前把它写进 localStorage，
+   这样界面第一次渲染读到的就是文件夹里的数据，不会先闪一下旧内容。 */
+ipcMain.on("folder:boot", event => {
+  const cfg = readFolderConfig();
+  const dir = normalizeDir(cfg.recordsDir);
+  const base = { keys: DATA_KEYS };
+  if (!dir) {
+    event.returnValue = Object.assign(base, { ok: true, mode: "local" });
+    return;
+  }
+  if (!fs.existsSync(dir)) {
+    event.returnValue = Object.assign(base, { ok: false, mode: "fallback", dir, reason: "missing" });
+    return;
+  }
+  const data = readFolderData(dir);
+  if (!data) {
+    event.returnValue = Object.assign(base, { ok: false, mode: "fallback", dir, reason: "empty" });
+    return;
+  }
+  folderSeenAt = String(data.savedAt || "");
+  event.returnValue = Object.assign(base, {
+    ok: true,
+    mode: "folder",
+    dir,
+    raw: data.data,
+    savedAt: folderSeenAt,
+    device: String(data.device || ""),
+    host: os.hostname()
+  });
+});
+
+ipcMain.handle("folder:state", () => folderStatePayload());
+
+ipcMain.handle("folder:pick", async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: "选一个文件夹放训练记录",
+    buttonLabel: "用这个文件夹",
+    properties: ["openDirectory", "createDirectory"]
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+  lastPickedDir = normalizeDir(result.filePaths[0]);
+  return { ok: true, dir: lastPickedDir };
+});
+
+ipcMain.handle("folder:read", (event, payload) => {
+  const dir = normalizeDir(payload && payload.dir);
+  if (!dir) return { ok: false, error: "没有文件夹路径" };
+  if (!fs.existsSync(dir)) return { ok: false, reason: "missing", dir };
+  const data = readFolderData(dir);
+  const photos = readPhotoIndex(dir).map(item => ({
+    id: item.id,
+    date: item.date,
+    ts: item.ts,
+    w: item.w,
+    h: item.h
+  }));
+  const stats = folderStats(dir);
+  if (!data) {
+    /* 没有数据文件，和「有文件但读坏了」要分开说：后者绝不能让人一键覆盖掉 */
+    const broken = fs.existsSync(folderDataPath(dir));
+    return { ok: false, reason: broken ? "broken" : "empty", dir, photos, stats };
+  }
+  return {
+    ok: true,
+    dir,
+    raw: data.data,
+    photos,
+    stats,
+    savedAt: String(data.savedAt || ""),
+    version: String(data.version || ""),
+    device: String(data.device || "")
+  };
+});
+
+/* 只把缺的照片连数据一起交出去：已经有的不必再传一遍 */
+ipcMain.handle("folder:photos", (event, payload) => {
+  const dir = normalizeDir(payload && payload.dir);
+  if (!dir || !fs.existsSync(dir)) return [];
+  const want = Array.isArray(payload && payload.ids) ? payload.ids : null;
+  const index = readPhotoIndex(dir);
+  const items = want ? index.filter(meta => want.includes(meta.id)) : index;
+  const out = [];
+  items.forEach(meta => {
+    try {
+      const file = photoDataPath(dir, meta.id);
+      if (!fs.existsSync(file)) return;
+      const blob = JSON.parse(fs.readFileSync(file, "utf8"));
+      out.push({ meta, data: String((blob && blob.data) || "") });
+    } catch (err) {}
+  });
+  return out;
+});
+
+/* 每次保存（syncSnapshot 里带着叫）把全量数据写回当前文件夹。
+   写之前先看文件有没有被别人动过：动过就先备份别人的，再写自己的，然后把冲突告诉界面。 */
+ipcMain.handle("folder:save", (event, payload) => {
+  const dir = normalizeDir(readFolderConfig().recordsDir);
+  if (!dir) return { ok: false, reason: "no-folder" };
+  const raw = (payload && payload.raw) || {};
+  const foreign = detectForeignWrite(dir);
+  if (foreign) {
+    const stash = stashForeign(dir, foreign);
+    const ok = writeFolderPayload(dir, raw);
+    return {
+      ok,
+      dir,
+      conflict: {
+        device: foreign.device,
+        savedAt: foreign.savedAt,
+        stash: stash.dir,
+        repeated: Boolean(stash.repeated)
+      }
+    };
+  }
+  return { ok: writeFolderPayload(dir, raw), dir };
+});
+
+/* 关窗口前的最后一笔：不等回执，写就是了。
+   这里来不及弹窗，但别人的那份仍然先收进备份，不会被这一笔抹掉。 */
+ipcMain.on("folder:saveNow", (event, payload) => {
+  const dir = normalizeDir(readFolderConfig().recordsDir);
+  if (!dir) return;
+  const foreign = detectForeignWrite(dir);
+  if (foreign) stashForeign(dir, foreign);
+  writeFolderPayload(dir, (payload && payload.raw) || {});
+});
+
+ipcMain.handle("folder:photoPut", (event, payload) => {
+  const dir = normalizeDir(readFolderConfig().recordsDir);
+  return { ok: writeFolderPhoto(dir, payload && payload.meta, payload && payload.data) };
+});
+
+ipcMain.handle("folder:photoDrop", (event, payload) => {
+  const dir = normalizeDir(readFolderConfig().recordsDir);
+  return { ok: dropFolderPhoto(dir, payload && payload.id) };
+});
+
+/* 切换用：目标文件夹由用户刚选过，写之前先备份现在这份 */
+ipcMain.handle("folder:backup", (event, payload) => {
+  const dir = makeBackupDir();
+  const raw = (payload && payload.raw) || {};
+  const wrote = writeFolderPayload(dir, raw);
+  const current = normalizeDir(readFolderConfig().recordsDir);
+  let copied = 0;
+  if (current && fs.existsSync(current)) copied = copyPhotoFiles(current, dir);
+  mlog("folder", `backup -> ${dir} photos=${copied}`);
+  return { ok: wrote, dir, photos: copied };
+});
+
+ipcMain.handle("folder:writeData", (event, payload) => {
+  const dir = normalizeDir(payload && payload.dir);
+  if (!allowDir(dir)) return { ok: false, error: "这个文件夹不在可写范围里" };
+  return { ok: writeFolderPayload(dir, (payload && payload.raw) || {}), dir };
+});
+
+ipcMain.handle("folder:writePhoto", (event, payload) => {
+  const dir = normalizeDir(payload && payload.dir);
+  if (!allowDir(dir)) return { ok: false, error: "这个文件夹不在可写范围里" };
+  return { ok: writeFolderPhoto(dir, payload && payload.meta, payload && payload.data) };
+});
+
+ipcMain.handle("folder:copyPhotos", (event, payload) => {
+  const from = normalizeDir(payload && payload.from);
+  const to = normalizeDir(payload && payload.to);
+  if (!from || !to) return { ok: false, error: "缺少文件夹" };
+  if (!allowDir(to)) return { ok: false, error: "这个文件夹不在可写范围里" };
+  if (!fs.existsSync(from)) return { ok: false, error: "来源文件夹不在了" };
+  const count = copyPhotoFiles(from, to, true);
+  return { ok: true, count };
+});
+
+ipcMain.handle("folder:wipe", (event, payload) => {
+  const dir = normalizeDir(payload && payload.dir);
+  if (!allowDir(dir)) return { ok: false, error: "这个文件夹不在可写范围里" };
+  try {
+    if (payload && payload.data) fs.rmSync(folderDataPath(dir), { force: true });
+    if (payload && payload.photos) fs.rmSync(folderPhotoRoot(dir), { recursive: true, force: true });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle("folder:set", (event, payload) => {
+  const dir = normalizeDir(payload && payload.dir);
+  if (!dir) return { ok: false, error: "没有文件夹路径" };
+  const cfg = readFolderConfig();
+  const previous = normalizeDir(cfg.recordsDir);
+  writeFolderConfig({
+    recordsDir: dir,
+    previousDir: previous,
+    previousAt: new Date().toISOString(),
+    lastBackup: String((payload && payload.backupDir) || cfg.lastBackup || ""),
+    fallback: false
+  });
+  mlog("folder", `switch ${previous || "(local)"} -> ${dir}`);
+  return { ok: true, dir, previousDir: previous };
+});
+
+ipcMain.handle("folder:undo", () => {
+  const cfg = readFolderConfig();
+  const backup = normalizeDir(cfg.lastBackup);
+  if (!backup || !fs.existsSync(backup)) return { ok: false, error: "没有可撤销的备份" };
+  const data = readFolderData(backup);
+  if (!data) return { ok: false, error: "备份文件读不出来" };
+  const restoreDir = normalizeDir(cfg.previousDir);
+  writeFolderConfig({ recordsDir: restoreDir, previousDir: "", lastBackup: "", fallback: false });
+  mlog("folder", `undo -> ${restoreDir || "(local)"} from ${backup}`);
+  return { ok: true, dir: restoreDir, backup, raw: data.data, photos: readPhotoIndex(backup) };
+});
+
+/* 文件夹不见了：清掉配置，用本机缓存接着用 */
+ipcMain.handle("folder:detach", () => {
+  writeFolderConfig({ recordsDir: "", previousDir: "", fallback: false });
+  mlog("folder", "detach -> local");
+  return { ok: true };
+});
+
+ipcMain.handle("folder:open", async () => {
+  const dir = normalizeDir(readFolderConfig().recordsDir);
+  if (!dir) {
+    const fallback = app.getPath("userData");
+    try {
+      fs.mkdirSync(fallback, { recursive: true });
+    } catch (err) {}
+    const error = await shell.openPath(fallback);
+    return { ok: !error, error: error || "", dir: fallback };
+  }
+  if (!fs.existsSync(dir)) return { ok: false, dir, error: "这个文件夹找不到了，可能被挪走或改名了" };
+  const error = await shell.openPath(dir);
+  return { ok: !error, error: error || "", dir };
+});
+
 
 ipcMain.handle("app:info", () => ({
   ok: true,
